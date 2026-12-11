@@ -8,6 +8,7 @@
 | 项 | 状态 | 里程碑 | 说明 |
 | --- | --- | --- | --- |
 | Python 3.10+ 语法解析 | 支持 | M0 | 基于标准库 `ast` |
+| 函数级 CFG 构建 | 支持 | M1 | 语句级基本块 + 虚拟出口块；`pytaint cfg --dot` 导出 Graphviz |
 | Flask 装饰器路由 | 支持（仅识别） | M0 | `@app.route`、`@app.get/post/put/delete/patch` |
 | Flask 请求对象污点建模 | 计划中 | M4 | `request.args/form/json/cookies/headers/files` |
 | Django `urlpatterns` 路由 | 计划中 | M4 | `path()` / `re_path()` |
@@ -62,3 +63,12 @@
 - 跨语言分析（模板内 JS、前端代码）。
 - 第三方库内部的传播（仅按规则建模入口/出口）。
 - 并发与多进程语义。
+
+## 7. CFG 层的已知近似（M1）
+
+以下不是缺陷而是声明的建模口径，详见 `docs/design.md` 4.4 节：
+
+- `with` 视为普通语句块，不建模上下文管理器的异常路径。
+- `match`、嵌套函数/类定义按普通语句处理，内部结构不展开。
+- `try` 的异常边以块为粒度；`break`/`return` 与 `finally` 的交互按顺序路径近似。
+- `and`/`or` 短路不拆分为独立 CFG 节点（放到 M2 路径条件处理）。

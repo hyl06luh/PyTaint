@@ -38,3 +38,40 @@
 
 - `frontend/cfg.py`：基本块与边；`while/for` 回边、`try/except/finally`、短路求值是正确性关键。
 - 新增 `pytaint cfg --dot` 子命令，用图输出验证 CFG，测试对 `examples/vuln_flask` 全部 6 个函数建图成功。
+
+## M1 — 函数级 CFG（2026-12-12）
+
+### 目标与结果
+
+为每个函数构建语句级 CFG，并提供 `pytaint cfg` 子命令用于验证与可视化。结果：`frontend/cfg.py` 完成，20 个测试全部通过，示例应用 6 个函数全部建图且无不可达块。
+
+### 决策记录
+
+1. **语句级基本块，直接以 AST 语句为块内容，不建三地址码 IR。**
+   理由：污点分析只需要“语句定义了什么、使用了什么”，AST 已可直接提供；中间 IR 会引入一次有损翻译和额外维护成本。原计划中的 `frontend/ir.py` 从仓库结构中移除（README 已同步）；若 M3 摘要需要更细粒度，再评估引入。
+2. **`and`/`or` 短路不拆分为独立 CFG 节点（修订 M0 计划）。**
+   理由：语句级 CFG 拆表达式会让块数量爆炸、可读性变差；短路语义本质是“路径条件”，M2 在分支边上做守卫合取即可表达。这是对 M0 devlog“待办承接”中短路边计划的口径修订，`docs/supported.md` 第 7 节同步声明。
+3. **`break` 用“循环上下文收集 + 挂起跳转”实现。**
+   `break` 的目标块要跳过 `else` 子句，且目标在循环结束前还不存在；因此记录到 `_LoopCtx.breaks`，循环结束后并入 `pending_jumps`，连接到循环后第一个新块。该机制同时正确处理了嵌套循环（内层 break 在外层体内汇入下一条语句）。
+4. **`try/finally` 按顺序路径近似。**
+   `return`/`break` 与 `finally` 的精确交互不重建；异常边以块为粒度从 try 体区域指向第一个 handler，未匹配异常经 finally/handler 链尾以 `raise` 语义连到虚拟出口。口径已写入 `supported.md` 第 7 节与 `design.md` 4.4。
+
+### 过程中的问题
+
+- 首次运行 12 个新测试全部失败：`_CFGBuilder` 漏初始化 `exit_id` 属性——测试先行暴露了它。
+- 修复后发现第二个真问题：循环后紧跟 `return` 时，挂起的 break 跳转没有汇入 return 块而是落到了函数出口（`break_dst=7 != return_block=6`）。原因是终止语句路径没有 `_flush_pending`，已修复并保留回归测试。
+- 有 4 个失败是测试预期本身写错（线性函数两语句即两块；`search` 函数无分支/循环，却被断言存在 `back`/true 边）。按“测试先于实现固化行为”的原则，修正的是测试而不是实现。
+
+### 验证数据
+
+- `python -m pytest`：20 passed（M0 8 个 + M1 12 个）。
+- `pytaint cfg examples/vuln_flask --function ping`：blocks=5, edges=4, unreachable=0，块序列 entry → Assign@L29 → Expr@L31 → Return@L32 → exit，与源码逐行对应。
+- `pytaint cfg examples/vuln_flask --dot --out out_ping.dot`：DOT 括号配平、节点/边齐全；本机未装 Graphviz，渲染验证留待 CI/Linux 环境。
+- `pytaint cfg --function no_such_fn`：返回码 2，报“找不到函数”。
+
+### M2 待办承接
+
+- `analysis/lattice.py`：污点标签集合格与并运算；`analysis/intra.py`：在 CFG 上跑 worklist 不动点。
+- 语句级 def/use 提取（赋值目标、调用实参、f-string/拼接/容器）。
+- source/sink/sanitizer 先以最小硬编码集合接入（规则加载器仍留 M4）。
+- `findings` 开始填充；命中高危 sink 时 CLI 退出码置 1，提供 `--exit-zero`。

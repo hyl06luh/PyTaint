@@ -6,6 +6,24 @@
 
 ## [Unreleased]
 
+### M1 — 函数级 CFG（2026-12-12）
+
+#### Added
+
+- 函数级 CFG 构建 `pytaint.frontend.cfg`：语句级基本块、虚拟出口块、九类边语义（fall / true / false / back / continue / break / except / return / raise）、基于 BFS 的不可达块标记。
+- `pytaint cfg` 子命令：`--function` 按函数名/限定名过滤、`--format text/json` 汇总输出、`--dot` 导出 Graphviz DOT（`--out` 写文件）。
+- `FunctionInfo` 新增 `node`（函数 AST 节点）与 `file` 字段，供分析层复用；`ProjectIndex.iter_functions()`。
+- 测试新增 12 个用例（CFG 结构断言 + cfg 子命令 CLI 测试），合计 20 个全部通过。
+
+#### Fixed
+
+- 构建器在“循环结束后紧跟 return/raise”时未把挂起的 break 跳转汇入终止块的问题（由新增测试暴露后修复）。
+
+#### Notes
+
+- `pytaint scan` 的输出结构与退出码不变，无破坏性变更。
+- DOT 的渲染需要本机安装 Graphviz；M0/M1 的 CI 不依赖它，仅做输出结构校验。
+
 ## [0.0.1] - 2026-12-12
 
 里程碑：M0（仓库骨架）

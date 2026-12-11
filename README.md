@@ -11,7 +11,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
 | M0 | 仓库骨架、CLI、支持矩阵、CI | 已完成 |
-| M1 | `ast` 索引 + 函数内 CFG | 计划中 |
+| M1 | `ast` 索引 + 函数内 CFG | 已完成 |
 | M2 | 过程内污点传播 + sanitizer | 计划中 |
 | M3 | 调用图 + 函数摘要（过程间） | 计划中 |
 | M4 | Flask/Django 语义 + SARIF 报告 | 计划中 |
@@ -36,6 +36,12 @@ pytaint scan examples/vuln_flask
 
 # 机器可读输出
 pytaint scan examples/vuln_flask --format json
+
+# 查看某个函数的控制流图（M1）
+pytaint cfg examples/vuln_flask --function ping
+
+# 导出全部函数的 CFG 为 Graphviz DOT（需本机安装 Graphviz 才能渲染）
+pytaint cfg examples/vuln_flask --dot --out cfg.dot
 ```
 
 当前（M0）输出示例：
@@ -102,11 +108,13 @@ pytaint scan examples/vuln_flask --format json
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M0）
+## 局限（M1）
 
-- 只做语法级索引，不做控制流与数据流分析。
+- CFG 为语句级基本块：`with` / `match` / 嵌套函数与类定义按普通语句处理，不展开内部结构；`and`/`or` 短路不拆分节点（口径见 `docs/supported.md` 第 7 节）。
+- `try` 的异常边以块为粒度；`break`/`return` 与 `finally` 的交互按顺序路径近似。
 - 路由识别仅覆盖 `@app.route` / `@app.get` 等 Flask 装饰器形式；Django `urlpatterns` 在 M4 补。
 - 嵌套函数、动态导入、`*args/**kwargs` 的解析尚未完整处理。
+- 污点分析尚未接入：`scan` 的 `findings` 恒为空，M2 起填充。
 
 ## License
 
