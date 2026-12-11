@@ -1,8 +1,9 @@
-"""扫描结果的渲染。"""
+"""扫描结果与 CFG 的渲染。"""
 
 from __future__ import annotations
 
 import json
+import re
 
 from pytaint import __version__
 from pytaint.frontend.parser import ProjectIndex
@@ -59,3 +60,116 @@ def render_scan(index: ProjectIndex, fmt: str = "text") -> str:
             lines.append(f"  - {route.path} -> {route.view}（{route.file}:{route.lineno}）")
     lines.append("分析能力: 尚未接入（M1–M4），本次仅建立索引，findings 为空。")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# CFG 输出（M1）
+# ---------------------------------------------------------------------------
+
+_DOT_EDGE_ATTRS = {
+    "fall": "",
+    "true": ' [color=green, label="T"]',
+    "false": ' [color=red, label="F"]',
+    "back": ' [color=blue, constraint=false]',
+    "continue": ' [color=purple, style=dashed]',
+    "break": ' [color=orange, style=dashed]',
+    "except": ' [color=gray, style=dashed, label="X"]',
+    "return": " [style=bold]",
+    "raise": ' [color=crimson, style=dashed, label="raise"]',
+}
+
+
+def _block_desc(block) -> str:
+    if block.label:
+        return block.label
+    if not block.stmts:
+        return "(empty)"
+    lines = block.lines
+    kinds = "+".join(type(stmt).__name__ for stmt in block.stmts[:2])
+    more = "" if len(block.stmts) <= 2 else f"+{len(block.stmts) - 2}"
+    if lines is None:
+        return kinds + more
+    start, end = lines
+    span = f"L{start}" if start == end else f"L{start}-{end}"
+    return f"{kinds}{more} @{span}"
+
+
+def _esc(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def render_cfgs(cfgs, fmt: str = "text") -> str:
+    if fmt == "json":
+        payload = {
+            "tool": {"name": "pytaint", "version": __version__, "stage": "M1"},
+            "functions": [_cfg_payload(cfg) for cfg in cfgs],
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2)
+
+    lines = [f"PyTaint {__version__} — M1 CFG"]
+    for cfg in cfgs:
+        func = cfg.function
+        lines.append(
+            f"{func.file}::{func.qualname}: "
+            f"blocks={len(cfg.blocks)} edges={len(cfg.edges)} "
+            f"unreachable={len(cfg.unreachable)}"
+        )
+        for block in cfg.blocks:
+            flag = " [不可达]" if block.id in cfg.unreachable else ""
+            lines.append(f"  b{block.id}: {_block_desc(block)}{flag}")
+        for edge in cfg.edges:
+            lines.append(f"    b{edge.src} -{edge.kind}-> b{edge.dst}")
+    return "\n".join(lines)
+
+
+def _cfg_payload(cfg) -> dict:
+    func = cfg.function
+    return {
+        "name": func.name,
+        "qualname": func.qualname,
+        "file": func.file,
+        "lineno": func.lineno,
+        "entry": cfg.entry,
+        "exit": cfg.exit,
+        "unreachable": sorted(cfg.unreachable),
+        "blocks": [
+            {
+                "id": block.id,
+                "label": block.label,
+                "lines": list(block.lines) if block.lines else None,
+                "stmt_kinds": [type(stmt).__name__ for stmt in block.stmts],
+            }
+            for block in cfg.blocks
+        ],
+        "edges": [{"src": e.src, "dst": e.dst, "kind": e.kind} for e in cfg.edges],
+    }
+
+
+def render_cfg_dot(cfgs) -> str:
+    """输出单个 DOT 图，函数以 cluster 划分，便于一次渲染整个项目。"""
+    lines = [
+        "digraph pytaint_cfg {",
+        "  // 边语义: fall=顺序 true/false=分支 back=回边",
+        "// continue/break=循环跳转 except=异常 return/raise=离开函数",
+        "  rankdir=TB;",
+    ]
+    for index, cfg in enumerate(cfgs):
+        func = cfg.function
+        safe_qual = _esc(func.qualname)
+        prefix = f"f{index}_{re.sub(r'[^0-9A-Za-z_]', '_', func.qualname)}"
+        lines.append(f"  subgraph cluster_{index} {{")
+        lines.append(f'    label="{_esc(func.file)}::{safe_qual}";')
+        lines.append("    labeljust=l;")
+        for block in cfg.blocks:
+            flag = ", style=dashed" if block.id in cfg.unreachable else ""
+            lines.append(
+                f'    {prefix}_b{block.id} [label="{_esc(_block_desc(block))}"{flag}];'
+            )
+        for edge in cfg.edges:
+            attrs = _DOT_EDGE_ATTRS.get(edge.kind, "")
+            lines.append(
+                f"    {prefix}_b{edge.src} -> {prefix}_b{edge.dst}{attrs};"
+            )
+        lines.append("  }")
+    lines.append("}")
+    return "\n".join(lines) + "\n"

@@ -37,6 +37,9 @@ class FunctionInfo:
     qualname: str
     lineno: int
     decorators: tuple[str, ...] = ()
+    file: str = ""
+    # 保留函数节点的 AST 引用，供 M1 的 CFG 构建使用
+    node: ast.AST | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,10 @@ class ProjectIndex:
         for module in self.modules:
             yield from module.routes
 
+    def iter_functions(self):
+        for module in self.modules:
+            yield from module.functions
+
 
 def _decorator_name(node: ast.expr) -> str:
     target = node.func if isinstance(node, ast.Call) else node
@@ -106,13 +113,15 @@ def _route_framework(decorator: str) -> str:
     return "flask"
 
 
-def _function_info(node: ast.AST, qualname: str) -> FunctionInfo:
+def _function_info(node: ast.AST, qualname: str, file: str = "") -> FunctionInfo:
     decorators = tuple(_decorator_name(d) for d in getattr(node, "decorator_list", []))
     return FunctionInfo(
         name=getattr(node, "name", qualname),
         qualname=qualname,
         lineno=getattr(node, "lineno", 0),
         decorators=decorators,
+        file=file,
+        node=node,
     )
 
 
@@ -137,14 +146,16 @@ def _collect_routes(node: ast.AST, qualname: str, module: ModuleInfo) -> None:
 def _index_module(tree: ast.Module, module: ModuleInfo) -> None:
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            module.functions.append(_function_info(node, node.name))
+            module.functions.append(_function_info(node, node.name, str(module.path)))
             _collect_routes(node, node.name, module)
         elif isinstance(node, ast.ClassDef):
             module.classes.append(node.name)
             for item in node.body:
                 if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     qualname = f"{node.name}.{item.name}"
-                    module.functions.append(_function_info(item, qualname))
+                    module.functions.append(
+                        _function_info(item, qualname, str(module.path))
+                    )
                     _collect_routes(item, qualname, module)
 
 

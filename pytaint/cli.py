@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 
 from pytaint import __version__
+from pytaint.frontend.cfg import build_cfgs
 from pytaint.frontend.parser import scan_path
-from pytaint.report.render import render_scan
+from pytaint.report.render import render_cfg_dot, render_cfgs, render_scan
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,14 +28,41 @@ def build_parser() -> argparse.ArgumentParser:
         default="text",
         help="输出格式（默认 text；M4 起支持 sarif）",
     )
+
+    cfg = subparsers.add_parser("cfg", help="构建函数级控制流图（M1）")
+    cfg.add_argument("path", help="待扫描的目录或文件")
+    cfg.add_argument(
+        "--function",
+        help="只输出指定函数（按函数名或限定名匹配）",
+    )
+    cfg.add_argument(
+        "--dot",
+        action="store_true",
+        help="输出 Graphviz DOT（配合 --out 保存为文件）",
+    )
+    cfg.add_argument("--out", help="DOT 输出文件路径（不指定则打印到 stdout）")
+    cfg.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="汇总输出格式（--dot 优先）",
+    )
     return parser
+
+
+def _select_functions(cfgs, wanted: str | None):
+    if not wanted:
+        return cfgs
+    return [
+        cfg
+        for cfg in cfgs
+        if wanted in (cfg.function.name, cfg.function.qualname)
+        or cfg.function.qualname.endswith("." + wanted)
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-
-    if args.command != "scan":
-        return 2
 
     target = Path(args.path)
     if not target.exists():
@@ -42,9 +70,28 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     index = scan_path(target)
-    print(render_scan(index, args.format))
-    for path, message in index.errors:
-        print(f"警告：解析失败 {path}: {message}", file=sys.stderr)
+
+    if args.command == "scan":
+        print(render_scan(index, args.format))
+        for path, message in index.errors:
+            print(f"警告：解析失败 {path}: {message}", file=sys.stderr)
+        return 0
+
+    cfgs = _select_functions(build_cfgs(index), args.function)
+    if not cfgs:
+        print(f"错误：找不到函数 {args.function}", file=sys.stderr)
+        return 2
+
+    if args.dot:
+        dot = render_cfg_dot(cfgs)
+        if args.out:
+            Path(args.out).write_text(dot, encoding="utf-8")
+            print(f"已写入 {args.out}")
+        else:
+            print(dot, end="")
+        return 0
+
+    print(render_cfgs(cfgs, args.format))
     return 0
 
 

@@ -57,5 +57,38 @@ class CliTest(unittest.TestCase):
         self.assertIn("路径不存在", err)
 
 
+class CfgCliTest(unittest.TestCase):
+    def test_cfg_json_lists_example_functions(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, out, _ = run_cli(["cfg", str(examples), "--format", "json"])
+
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertEqual(payload["tool"]["stage"], "M1")
+        self.assertEqual(len(payload["functions"]), 6)
+        search = next(f for f in payload["functions"] if f["qualname"] == "search")
+        self.assertEqual(search["entry"], 0)
+        self.assertEqual(search["unreachable"], [])
+        # search 是线性函数：只有顺序边和 return 边；6 个块（entry+4+exit）
+        self.assertEqual({e["kind"] for e in search["edges"]}, {"fall", "return"})
+        self.assertEqual(len(search["blocks"]), 6)
+
+    def test_cfg_dot_outputs_graph(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, out, _ = run_cli(["cfg", str(examples), "--dot", "--function", "search"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("digraph pytaint_cfg {", out)
+        self.assertIn("cluster_0", out)
+        self.assertIn("->", out)
+        self.assertIn('label="exit"', out)
+
+    def test_cfg_function_filter_miss_returns_2(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, _, err = run_cli(["cfg", str(examples), "--function", "no_such_fn"])
+        self.assertEqual(code, 2)
+        self.assertIn("找不到函数", err)
+
+
 if __name__ == "__main__":
     unittest.main()
