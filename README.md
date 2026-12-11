@@ -90,6 +90,18 @@ python -m pytest
 pytaint scan examples/vuln_flask --format json
 ```
 
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [CHANGELOG.md](CHANGELOG.md) | 对外可见的变化；每个里程碑必须更新 |
+| [docs/supported.md](docs/supported.md) | 支持矩阵与能力边界 |
+| [docs/design.md](docs/design.md) | 架构与算法设计（随里程碑充实） |
+| [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
+| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 提交、测试与文档同步规范 |
+
+文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
+
 ## 局限（M0）
 
 - 只做语法级索引，不做控制流与数据流分析。
