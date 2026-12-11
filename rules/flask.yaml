@@ -1,0 +1,77 @@
+# Flask 语义规则（设计占位，M4 启用）
+# 加载器尚未实现，本文件当前不参与分析。
+
+framework: flask
+
+sources:
+  - match: attr
+    name: request.args
+    note: 查询参数，支持 get/getlist
+  - match: attr
+    name: request.form
+  - match: attr
+    name: request.json
+  - match: attr
+    name: request.cookies
+  - match: attr
+    name: request.headers
+  - match: attr
+    name: request.files
+
+sinks:
+  - match: call
+    name: cursor.execute
+    severity: high
+    cwe: CWE-89
+  - match: call
+    name: cursor.executemany
+    severity: high
+    cwe: CWE-89
+  - match: call
+    name: os.system
+    severity: high
+    cwe: CWE-78
+  - match: call
+    name: os.popen
+    severity: high
+    cwe: CWE-78
+  - match: call
+    name: subprocess.run
+    severity: high
+    cwe: CWE-78
+  - match: call
+    name: subprocess.Popen
+    severity: high
+    cwe: CWE-78
+  - match: call
+    name: eval
+    severity: high
+    cwe: CWE-95
+  - match: call
+    name: exec
+    severity: high
+    cwe: CWE-95
+  - match: call
+    name: open
+    severity: medium
+    cwe: CWE-22
+  - match: call
+    name: render_template_string
+    severity: high
+    cwe: CWE-1336
+
+sanitizers:
+  - match: call
+    name: escape
+  - match: call
+    name: markupsafe.escape
+  - match: call
+    name: int
+  - match: call
+    name: float
+  - match: call
+    name: shlex.quote
+  - match: call
+    name: os.path.basename
+  - match: call
+    name: werkzeug.utils.secure_filename

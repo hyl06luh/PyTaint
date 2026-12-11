@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pytaint"
+version = "0.0.1"
+description = "PyTaint: a static taint analyzer for Python web applications (Flask/Django)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "PyTaint contributors" }]
+keywords = ["static-analysis", "taint-analysis", "python", "flask", "django", "security"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Security",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.scripts]
+pytaint = "pytaint.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pytaint*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

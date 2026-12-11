@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+"""AST 索引层。
+
+M0 只做语法级索引：收集模块、函数、类与 Flask 风格路由。
+M1 将在此基础上为每个函数构建 CFG。
+"""
+
+import ast
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+SKIP_DIRS = {
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    "env",
+    "__pycache__",
+    "build",
+    "dist",
+    "node_modules",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+}
+
+# Flask 2.x 支持 @app.get/@app.post 等快捷装饰器
+ROUTE_METHODS = {"route", "get", "post", "put", "delete", "patch"}
+
+
+@dataclass(frozen=True)
+class FunctionInfo:
+    name: str
+    qualname: str
+    lineno: int
+    decorators: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RouteInfo:
+    path: str
+    view: str
+    lineno: int
+    file: str
+    framework: str = "flask"
+
+
+@dataclass
+class ModuleInfo:
+    path: Path
+    functions: list[FunctionInfo] = field(default_factory=list)
+    classes: list[str] = field(default_factory=list)
+    routes: list[RouteInfo] = field(default_factory=list)
+
+
+@dataclass
+class ProjectIndex:
+    root: Path
+    modules: list[ModuleInfo] = field(default_factory=list)
+    errors: list[tuple[Path, str]] = field(default_factory=list)
+
+    @property
+    def file_count(self) -> int:
+        return len(self.modules)
+
+    @property
+    def function_count(self) -> int:
+        return sum(len(m.functions) for m in self.modules)
+
+    @property
+    def class_count(self) -> int:
+        return sum(len(m.classes) for m in self.modules)
+
+    @property
+    def route_count(self) -> int:
+        return sum(len(m.routes) for m in self.modules)
+
+    def iter_routes(self):
+        for module in self.modules:
+            yield from module.routes
+
+
+def _decorator_name(node: ast.expr) -> str:
+    target = node.func if isinstance(node, ast.Call) else node
+    try:
+        return ast.unparse(target)
+    except Exception:  # 极少数无法反解析的节点，退化为空串
+        return ""
+
+
+def _route_path(node: ast.expr) -> str:
+    if isinstance(node, ast.Call) and node.args:
+        first = node.args[0]
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            return first.value
+    return "<dynamic>"
+
+
+def _route_framework(decorator: str) -> str:
+    lowered = decorator.lower()
+    if "django" in lowered:
+        return "django"
+    return "flask"
+
+
+def _function_info(node: ast.AST, qualname: str) -> FunctionInfo:
+    decorators = tuple(_decorator_name(d) for d in getattr(node, "decorator_list", []))
+    return FunctionInfo(
+        name=getattr(node, "name", qualname),
+        qualname=qualname,
+        lineno=getattr(node, "lineno", 0),
+        decorators=decorators,
+    )
+
+
+def _collect_routes(node: ast.AST, qualname: str, module: ModuleInfo) -> None:
+    for index, dec in enumerate(getattr(node, "decorator_list", [])):
+        name = _decorator_name(dec)
+        leaf = name.rsplit(".", 1)[-1]
+        if leaf not in ROUTE_METHODS:
+            continue
+        module.routes.append(
+            RouteInfo(
+                path=_route_path(dec),
+                view=qualname,
+                lineno=getattr(node, "lineno", 0),
+                file=str(module.path),
+                framework=_route_framework(name),
+            )
+        )
+        _ = index
+
+
+def _index_module(tree: ast.Module, module: ModuleInfo) -> None:
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            module.functions.append(_function_info(node, node.name))
+            _collect_routes(node, node.name, module)
+        elif isinstance(node, ast.ClassDef):
+            module.classes.append(node.name)
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    qualname = f"{node.name}.{item.name}"
+                    module.functions.append(_function_info(item, qualname))
+                    _collect_routes(item, qualname, module)
+
+
+def scan_path(root: Path | str) -> ProjectIndex:
+    """扫描目录（或单个 .py 文件），返回项目索引。
+
+    语法错误不会中断扫描，而是记录在 ``ProjectIndex.errors`` 中。
+    """
+    root_path = Path(root)
+    if not root_path.exists():
+        raise FileNotFoundError(str(root_path))
+    root_path = root_path.resolve()
+
+    index = ProjectIndex(root=root_path)
+    if root_path.is_file():
+        if root_path.suffix != ".py":
+            return index
+        py_files = [root_path]
+    else:
+        py_files = []
+        for dirpath, dirnames, filenames in os.walk(root_path):
+            dirnames[:] = sorted(
+                d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
+            )
+            for filename in sorted(filenames):
+                if filename.endswith(".py"):
+                    py_files.append(Path(dirpath) / filename)
+
+    for path in py_files:
+        try:
+            source = path.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(path))
+        except (SyntaxError, UnicodeDecodeError, OSError) as exc:
+            index.errors.append((path, str(exc)))
+            continue
+
+        rel = path.name if root_path.is_file() else str(path.relative_to(root_path))
+        module = ModuleInfo(path=Path(rel))
+        _index_module(tree, module)
+        index.modules.append(module)
+
+    return index

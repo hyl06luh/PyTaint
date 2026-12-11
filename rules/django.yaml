@@ -1,0 +1,47 @@
+# Django 语义规则（设计占位，M4 启用）
+# 加载器尚未实现，本文件当前不参与分析。
+
+framework: django
+
+sources:
+  - match: attr
+    name: request.GET
+  - match: attr
+    name: request.POST
+  - match: attr
+    name: request.body
+  - match: attr
+    name: request.META
+
+sinks:
+  - match: call
+    name: cursor.execute
+    severity: high
+    cwe: CWE-89
+  - match: call
+    name: connection.cursor
+    severity: low
+    cwe: CWE-89
+    note: 仅当游标结果被拼接进 SQL 时才构成漏洞，M4 做上下文判断
+  - match: call
+    name: os.system
+    severity: high
+    cwe: CWE-78
+  - match: call
+    name: subprocess.run
+    severity: high
+    cwe: CWE-78
+  - match: call
+    name: open
+    severity: medium
+    cwe: CWE-22
+
+sanitizers:
+  - match: call
+    name: django.utils.html.escape
+  - match: call
+    name: int
+  - match: call
+    name: float
+  - match: call
+    name: shlex.quote
