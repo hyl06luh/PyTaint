@@ -219,9 +219,20 @@
 
 ### 验证数据
 
-- `python -m pytest`：68 passed（M0–M4 61 + M5 7）。
+- `python -m pytest`：70 passed（M0–M4 61 + M5 9）。
 - `python benchmarks/evaluate.py --ablation --baselines`：full 28/0/0（P/R/F1=1.000，0.06s）；no_sanitizer 28/5/0（0.849/1.000）；no_interprocedural 20/0/8（1.000/0.714）；Bandit case 级 21/6/7（0.778/0.750）。
 - `benchmarks/results/summary.{json,md}` 由评测器生成，CI 以 `--min-recall 0.95` 作为门禁。
+
+### M5 复审（2026-12-12）
+
+对 M0–M5 做了一次完整复审（测试、评测、CLI 三格式、跨文件探针、pyflakes、wheel 打包与独立 venv 安装），修复：
+
+- `benchmarks/evaluate.py` 的类型归属改用真实命中下标（`details.matched`），不再依赖“命中都在前面”的隐含假设；
+- 普通函数里名为 `self/cls` 的参数不再被跳过（只有方法才跳过），避免调用点参数下标错位；
+- 清理 `cfg.py` 未用变量、`render.py`/测试中的未用导入；`docs/supported.md` 补充“声明 positions 的 sink 不检查关键字实参”的限制；
+- 文档里程碑口径校正：SMT 改为“未排期（可选）”，design 第 8 节只保留 M6，README 局限标题更新到 M5。
+
+验证：70 passed、pyflakes 0 告警、评测 P/R=1.0；wheel 含 `pytaint/data/rules/*.yaml` 与入口点，独立 venv 安装后 `pytaint scan` 正常产出 4 条发现。
 
 ### M6 待办承接
 

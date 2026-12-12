@@ -14,11 +14,12 @@
 - 评测器 `benchmarks/evaluate.py`：finding 级 precision/recall/F1、按类型细分、消融实验（no-sanitizer / no-interprocedural）、Markdown/JSON 报告写入 `benchmarks/results/`，支持 `--min-recall` 作为 CI 门禁。
 - 基线适配 `benchmarks/baselines.py`：Bandit（`-r` 递归、空输出视为失败而非“无发现”）、Semgrep（未安装时标记 unavailable）。
 - `analyze_project(..., interprocedural=False)` 开关，供消融实验使用。
-- 测试新增 7 个用例（用例 schema、指标、消融方向、报告生成），合计 68 个全部通过；CI 增加评测步骤。
+- 测试新增 9 个用例（用例 schema、指标、消融方向、报告生成、类型归属、self 参数），合计 70 个全部通过；CI 增加评测步骤。
 
 #### Fixed
 
 - 内部函数解析只对“直接可调用形式”生效：修复 `open(path).read()` 的 `.read()` 与同名用户函数 `read` 碰撞后吞掉接收者求值、导致跨函数 PATH 漏报的问题（回归测试固化）。
+- 复审修复：`type_breakdown` 改为按记录的真实命中下标归属（原按 `index < tp` 推断，多正例用例会错归）；普通函数中名为 `self/cls` 的参数不再跳过播种（原会导致过程间参数下标错位）；清理未用变量/导入（pyflakes 零告警）。
 
 #### Notes
 

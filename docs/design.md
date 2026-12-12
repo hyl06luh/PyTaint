@@ -173,8 +173,8 @@
 - 每条 result 带 `physicalLocation`（Windows 路径归一化为 `/`）与 `properties`（severity/cwe/source/sink）；
 - `hops` 映射为 `codeFlows.threadFlows.locations`，可直接在 GitHub Code Scanning 中展示传播链。
 
-## 8. 规划中的工作（M5/M6）
+## 8. 规划中的工作（M6）
 
-- 路径可行性（SMT）与字段敏感访问路径、上下文敏感开关；
-- M5 基准评测：40 个标注样例 + Bandit/Semgrep/Pysa 对比；
-- M6 发布：README/demo/release tag 与公开仓库收尾。
+- M5 已完成：40 用例评测、消融与 Bandit 对比，见 `docs/evaluation.md`；
+- M6 发布：README 收尾、demo、版本号与 release tag、公开仓库检查；
+- 可选增量（未排期）：路径可行性（SMT）、字段敏感访问路径、上下文敏感开关。
