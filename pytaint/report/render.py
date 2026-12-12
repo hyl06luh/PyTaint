@@ -9,12 +9,9 @@ from dataclasses import asdict
 from pytaint import __version__
 from pytaint.frontend.parser import ProjectIndex
 
-STAGE = "M4"
-
-
 def _payload(index: ProjectIndex, findings) -> dict:
     return {
-        "tool": {"name": "pytaint", "version": __version__, "stage": STAGE},
+        "tool": {"name": "pytaint", "version": __version__, "stage": "release"},
         "target": str(index.root),
         "stats": {
             "files": index.file_count,
@@ -48,7 +45,7 @@ def render_scan(index: ProjectIndex, findings, fmt: str = "text") -> str:
         return json.dumps(_payload(index, findings), ensure_ascii=False, indent=2)
 
     lines = [
-        f"PyTaint {__version__} — {STAGE} 规则驱动污点分析",
+        f"PyTaint {__version__} — Python Web 污点分析器",
         f"扫描路径: {index.root}",
         f"Python 文件: {index.file_count}（解析失败 {len(index.errors)}）",
         f"函数: {index.function_count}",

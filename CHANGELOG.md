@@ -4,7 +4,31 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
-## [Unreleased]
+## [0.1.0] - 2026-12-12
+
+首个公开发布版本：M0–M6 的全部功能、工程化与评测材料。
+
+### M6 — 发布（2026-12-12）
+
+#### Added
+
+- `docs/demo.md`：5 分钟演示脚本（扫描 → 发现与 hop 链 → SARIF → CFG → 自定义规则 → 评测）；
+- `scripts/demo.py`：可执行的演示驱动，串联扫描、JSON/SARIF 摘要、CFG 与评测；
+- 发布说明与公开仓库检查清单（LICENSE、`.gitignore`、无敏感信息、本地路径脱敏）。
+
+#### Changed
+
+- 版本号升至 `0.1.0`（`pyproject.toml`、`pytaint.__version__`）；
+- CLI 横幅与 JSON `tool.stage` 从里程碑标识改为发布标识（`release`），避免版本与里程碑混淆；
+- CI 安装改为 `pip install -e ".[dev]"`，修复 GitHub runner 上缺少 pytest 导致测试步骤失败的问题。
+
+#### Fixed
+
+- CI 依赖缺失（pytest 未安装）。
+
+#### Notes
+
+- 完整里程碑明细见下方 M5–M0 各节；评测方法见 `docs/evaluation.md`。
 
 ### M5 — 基准评测（2026-12-12）
 

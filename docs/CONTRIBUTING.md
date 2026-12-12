@@ -30,6 +30,7 @@
 | `docs/design.md` | 算法或架构变化 | 新增算法的输入输出、复杂度、与讲义概念的对应 |
 | `docs/rules.md` | 规则 schema 或默认规则变化 | 与 `pytaint/data/rules/*.yaml` 和加载器校验保持一致 |
 | `docs/evaluation.md` | 数据集、指标或评测结果变化 | 数字与 `benchmarks/results/summary.json` 一致 |
+| `docs/demo.md` | 用法、输出或演示流程变化 | 演示命令与 `scripts/demo.py` 的实际输出一致 |
 | 代码 docstring | 新增公开 API | 与实现一致，不写空泛描述 |
 
 “文档落后于代码”视为未完成该里程碑。

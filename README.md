@@ -16,7 +16,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M3 | 调用图 + 函数摘要（过程间） | 已完成 |
 | M4 | 规则 YAML、Django 路由、hop 链、SARIF | 已完成 |
 | M5 | 40 用例标注集 + 消融 + 基线对比 | 已完成 |
-| M6 | 文档、demo、release、公开仓库 | 计划中 |
+| M6 | 文档、demo、release、公开仓库 | 已完成 |
 
 ## 安装
 
@@ -57,7 +57,7 @@ python benchmarks/evaluate.py --ablation --baselines
 当前（M2）输出示例：
 
 ```text
-PyTaint 0.0.1 — M4 规则驱动污点分析
+PyTaint 0.1.0 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -114,6 +114,14 @@ python -m pytest
 pytaint scan examples/vuln_flask --format json
 ```
 
+## 演示
+
+```bash
+python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG → 自定义规则 → 评测
+```
+
+5 分钟录屏脚本与讲解要点见 [docs/demo.md](docs/demo.md)。
+
 ## 文档
 
 | 文档 | 内容 |
@@ -123,6 +131,7 @@ pytaint scan examples/vuln_flask --format json
 | [docs/design.md](docs/design.md) | 架构与算法设计（随里程碑充实） |
 | [docs/rules.md](docs/rules.md) | 规则 YAML 的 schema 与自定义方式 |
 | [docs/evaluation.md](docs/evaluation.md) | 评测方法、40 用例构成、消融与基线结果 |
+| [docs/demo.md](docs/demo.md) | 5 分钟演示脚本与录制检查清单 |
 | [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 提交、测试与文档同步规范 |
 

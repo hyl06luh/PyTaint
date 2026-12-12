@@ -71,7 +71,7 @@
 
 ### 工程备注（2026-12-12）
 
-- 仓库从 `D:\桌面\soft1\PyTaint` 迁移至 `D:\sa-lab2\PyTaint`（与课程讲义、开发大纲同处一个工作区）；git 历史不受影响（同盘移动）。
+- 仓库从早期的本地 `soft1` 目录迁移至当前工作区（同盘移动，与课程讲义、开发大纲同处一处）；git 历史不受影响。发布前已脱敏本地绝对路径。
 - 迁移后重新执行 editable 安装时暴露本机环境缺口：setuptools 缺 `bdist_wheel`，`--no-build-isolation` 安装失败且会先卸载旧链接。补装 `wheel` 后恢复。此前的 M0“安装成功”实际依赖一次被中断的安装残留，未真正验证过干净安装路径——已在 CHANGELOG 补记。
 
 ### M2 待办承接
@@ -240,3 +240,36 @@
 - demo：3–5 分钟录屏脚本（扫描示例 → 展示 hop 链 → SARIF）；
 - 发布：版本号、release tag、公开仓库与 LICENSE 检查；
 - 可选：Semgrep 环境补齐后重跑基线；真实小项目泛化验证。
+
+## M6 — 发布（2026-12-12）
+
+### 目标与结果
+
+完成 README 收尾、演示材料、版本号与发布检查。结果：版本 `0.1.0`；wheel 构建并在独立 venv 安装验证；`docs/demo.md` 与 `scripts/demo.py` 可重复演示；发布 tag `v0.1.0`。
+
+### 决策记录
+
+1. **版本号从 0.0.1 直接升到 0.1.0，而不是 1.0.0。**
+   功能完整但仍是课程项目规模（启发式调用解析、无字段敏感），1.0.0 会误导使用者；0.1.0 表示“首个可用版本”。
+2. **CLI 横幅去掉里程碑编号。**
+   横幅原先显示“M4 规则驱动污点分析”，发布后里程碑编号对使用者无意义；改为 `PyTaint 0.1.0 — Python Web 污点分析器`，JSON 的 `tool.stage` 置为 `release`。cfg 子命令仍保留 `M1`（表示该功能引入的里程碑）。
+3. **演示可执行化。**
+   仅写文档容易与工具实际输出脱节；`scripts/demo.py` 直接调用 `python -m pytaint`，录制前先跑一遍即可确认演示内容真实有效。
+4. **发布前脱敏本地路径与检查敏感信息。**
+   devlog 中迁移记录曾包含本机绝对路径；已改为“早期 soft1 目录/当前工作区”。全仓检索 password/api_key/secret 无命中。
+5. **CI 依赖修复属于发布阻塞项。**
+   CI 只装 `-e .` 而不装 dev extras，GitHub runner 上没有 pytest；改为 `-e ".[dev]"`，否则公开仓库首跑即红。
+
+### 发布检查（本地已完成）
+
+- `python -m pytest`：70 passed；`pyflakes`：0 告警；评测 P/R=1.0；
+- `python -m pip wheel .`：wheel 含 `pytaint/data/rules/*.yaml` 与入口点；
+- 独立 venv 安装 wheel：`pytaint --version` = 0.1.0，示例扫描 4 条发现；
+- `git tag v0.1.0` 已打；`LICENSE`（MIT）、`.gitignore`、无敏感信息。
+
+### 需要人工完成的事项
+
+- 在 GitHub 创建公开仓库并推送 `main` 与全部 tag；
+- 首次 push 后确认 CI 在 3.10/3.11/3.12 全绿（本机无法替代远端运行）；
+- 按 `docs/demo.md` 录制 3–5 分钟 demo 并放入 README；
+- 可选：安装 Semgrep 后重跑 `--baselines`；选一个真实小型 Flask 项目做泛化验证并记录到 evaluation.md。
