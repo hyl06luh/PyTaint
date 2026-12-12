@@ -15,7 +15,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M2 | 过程内污点传播 + sanitizer | 已完成 |
 | M3 | 调用图 + 函数摘要（过程间） | 已完成 |
 | M4 | 规则 YAML、Django 路由、hop 链、SARIF | 已完成 |
-| M5 | 标注样例集 + 基线对比 | 计划中 |
+| M5 | 40 用例标注集 + 消融 + 基线对比 | 已完成 |
 | M6 | 文档、demo、release、公开仓库 | 计划中 |
 
 ## 安装
@@ -48,6 +48,10 @@ pytaint scan examples/vuln_flask --format sarif --exit-zero > pytaint.sarif
 
 # 自定义规则：在默认规则上追加/覆盖
 pytaint scan examples/vuln_flask --rules ./my-rules.yaml
+
+# 基准评测（40 用例；含消融与基线对比）
+python benchmarks/generate_cases.py
+python benchmarks/evaluate.py --ablation --baselines
 ```
 
 当前（M2）输出示例：
@@ -96,7 +100,7 @@ Python 文件: 1（解析失败 0）
 ```text
 pytaint/           分析器实现（frontend / analysis / models / report）
 pytaint/data/rules 随包分发的默认规则（flask.yaml / django.yaml）
-benchmarks/        标注样例与 expected.jsonl（M5）
+benchmarks/        40 个标注用例、生成器、评测器与结果（M5）
 examples/          故意含漏洞的示例应用
 tests/             pytest 用例
 docs/              支持矩阵与设计文档
@@ -118,6 +122,7 @@ pytaint scan examples/vuln_flask --format json
 | [docs/supported.md](docs/supported.md) | 支持矩阵与能力边界 |
 | [docs/design.md](docs/design.md) | 架构与算法设计（随里程碑充实） |
 | [docs/rules.md](docs/rules.md) | 规则 YAML 的 schema 与自定义方式 |
+| [docs/evaluation.md](docs/evaluation.md) | 评测方法、40 用例构成、消融与基线结果 |
 | [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 提交、测试与文档同步规范 |
 

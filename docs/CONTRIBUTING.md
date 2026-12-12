@@ -29,6 +29,7 @@
 | `docs/devlog.md` | 每个里程碑收尾 | 记录决策与理由、遇到的问题、评测数字 |
 | `docs/design.md` | 算法或架构变化 | 新增算法的输入输出、复杂度、与讲义概念的对应 |
 | `docs/rules.md` | 规则 schema 或默认规则变化 | 与 `pytaint/data/rules/*.yaml` 和加载器校验保持一致 |
+| `docs/evaluation.md` | 数据集、指标或评测结果变化 | 数字与 `benchmarks/results/summary.json` 一致 |
 | 代码 docstring | 新增公开 API | 与实现一致，不写空泛描述 |
 
 “文档落后于代码”视为未完成该里程碑。

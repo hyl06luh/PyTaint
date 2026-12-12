@@ -6,6 +6,26 @@
 
 ## [Unreleased]
 
+### M5 — 基准评测（2026-12-12）
+
+#### Added
+
+- 40 个标注用例（`benchmarks/cases/`，28 正例 + 12 负例），由 `benchmarks/generate_cases.py` 声明式生成，标注行号自动计算；覆盖 SQLI/CMDI/PATH/XSS/CODE 与拼接、f-string、容器、循环、跨函数、kwargs、import 别名、链式方法等传播形态。
+- 评测器 `benchmarks/evaluate.py`：finding 级 precision/recall/F1、按类型细分、消融实验（no-sanitizer / no-interprocedural）、Markdown/JSON 报告写入 `benchmarks/results/`，支持 `--min-recall` 作为 CI 门禁。
+- 基线适配 `benchmarks/baselines.py`：Bandit（`-r` 递归、空输出视为失败而非“无发现”）、Semgrep（未安装时标记 unavailable）。
+- `analyze_project(..., interprocedural=False)` 开关，供消融实验使用。
+- 测试新增 7 个用例（用例 schema、指标、消融方向、报告生成），合计 68 个全部通过；CI 增加评测步骤。
+
+#### Fixed
+
+- 内部函数解析只对“直接可调用形式”生效：修复 `open(path).read()` 的 `.read()` 与同名用户函数 `read` 碰撞后吞掉接收者求值、导致跨函数 PATH 漏报的问题（回归测试固化）。
+
+#### Notes
+
+- 评测结果：PyTaint 28/28 TP、0 FP（precision/recall/F1 = 1.000）；消融显示去净化 5 个误报、去过程间 8 个漏报；Bandit case 级 0.778/0.750。
+- Semgrep 本机未安装，适配器保留；Pysa 未纳入（环境成本高，文档已声明）。
+- 数据集为自建样例，结论的外推受 `docs/evaluation.md` 第 4 节威胁限制。
+
 ### M4 — 规则、Django、hop 链与 SARIF（2026-12-12）
 
 #### Added

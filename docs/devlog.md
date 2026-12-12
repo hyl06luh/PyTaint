@@ -191,3 +191,41 @@
 - `benchmarks/cases/` 填充 40 个标注样例（漏洞类型 × 传播形态正交），`expected.jsonl` 驱动评测脚本；
 - 与 Bandit、Semgrep（必要时 Pysa）对比 precision/recall/耗时；消融实验（关闭净化/过程间/方法名匹配）；
 - 报告模板与图表数据落盘到 `benchmarks/results/`（不入库大文件，保留摘要）。
+
+## M5 — 基准评测（2026-12-12）
+
+### 目标与结果
+
+建立 40 用例标注集、finding 级评测器、消融与基线对比。结果：全量配置 28/28 TP、0 FP（P/R/F1=1.000）；消融与 Bandit 对比数据见 `docs/evaluation.md`；68 个测试全部通过。
+
+### 决策记录
+
+1. **用例声明式生成而非逐个手写。**
+   40 个目录 × 2 文件手写易产生行号漂移与遗漏；生成器用“标记 → 行号”自动定位，清单本身就是数据集文档。生成器确定性，CI 可校验与提交内容一致。
+2. **指标用 finding 级 (文件, 行, 类型) 匹配，而不是 case 级。**
+   case 级只看“是否报告”，无法体现误报与多漏洞场景；finding 级更严格，也更适合与标注对照。基线（Bandit）只提供行级信息，故基线对比退回 case 级并在文档中说明口径差异。
+3. **消融用 API 开关而不是复制规则文件。**
+   `interprocedural=False` 让项目内调用退化为保守规则；no-sanitizer 用空净化集构造 RuleSet。两者都不改默认行为，避免评测代码与产品代码分叉。
+4. **基线适配器把“工具报错”与“无发现”区分开。**
+   Bandit 首版不带 `-r`，stdout 为空被误判为“0 检测”；现在空 JSON 返回 None，评测表标记工具不可用，避免假结论。
+5. **自建数据集的风险显式写进文档。**
+   规则与用例同源存在“贴实现”风险；通过 12 个负例 + 消融 + 真实基线对比缓解，并在 evaluation.md 第 4 节列出威胁。
+
+### 过程中的问题
+
+- 首轮评测 recall=0.964：`open(path).read()` 的 `.read()` 被名字末段解析误判为项目内函数 `read`，内部调用分支提前返回，接收者 `open(path)` 从未求值。修复为“只有直接可调用形式才走摘要”，回归测试固化（`fix(analysis)` 提交）。
+- 评测器以脚本方式运行时 `benchmarks` 包不在 `sys.path`，补脚本模式路径修正。
+- 用例清单里别名场景的 sink 名是解析后的真名（`os.system`），schema 测试对源码行的 token 断言过严，改为“别名场景退化为该行必须是调用”。
+
+### 验证数据
+
+- `python -m pytest`：68 passed（M0–M4 61 + M5 7）。
+- `python benchmarks/evaluate.py --ablation --baselines`：full 28/0/0（P/R/F1=1.000，0.06s）；no_sanitizer 27/5/1（0.844/0.964）；no_interprocedural 20/0/8（1.000/0.714）；Bandit case 级 21/6/7（0.778/0.750）。
+- `benchmarks/results/summary.{json,md}` 由评测器生成，CI 以 `--min-recall 0.95` 作为门禁。
+
+### M6 待办承接
+
+- README 收尾：安装/使用/支持矩阵/评测摘要/局限/许可证一页可读；
+- demo：3–5 分钟录屏脚本（扫描示例 → 展示 hop 链 → SARIF）；
+- 发布：版本号、release tag、公开仓库与 LICENSE 检查；
+- 可选：Semgrep 环境补齐后重跑基线；真实小项目泛化验证。
