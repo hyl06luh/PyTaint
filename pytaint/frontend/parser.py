@@ -57,6 +57,8 @@ class ModuleInfo:
     functions: list[FunctionInfo] = field(default_factory=list)
     classes: list[str] = field(default_factory=list)
     routes: list[RouteInfo] = field(default_factory=list)
+    # 模块级 import 绑定：别名 -> 完整点分名（供 M3 过程间分析解析调用）
+    imports: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -142,7 +144,26 @@ def _collect_routes(node: ast.AST, qualname: str, module: ModuleInfo) -> None:
         )
 
 
+def _collect_imports(tree: ast.Module, module: ModuleInfo) -> None:
+    """收集模块级 import 绑定（相对导入不解析）。"""
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    module.imports[alias.asname] = alias.name
+                else:
+                    bind = alias.name.split(".")[0]
+                    module.imports[bind] = bind
+        elif isinstance(node, ast.ImportFrom):
+            if node.module is None or node.level:
+                continue  # 相对导入不解析
+            for alias in node.names:
+                bind = alias.asname or alias.name
+                module.imports[bind] = f"{node.module}.{alias.name}"
+
+
 def _index_module(tree: ast.Module, module: ModuleInfo) -> None:
+    _collect_imports(tree, module)
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             module.functions.append(_function_info(node, node.name, str(module.path)))

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pytaint.analysis.intra import analyze_function, analyze_project
+from pytaint.analysis.intra import analyze_project
 from pytaint.frontend.cfg import build_cfg, build_cfgs
 from pytaint.frontend.parser import scan_path
 
@@ -15,11 +15,15 @@ def analyze_source(source: str):
         path = Path(tmp, "m.py")
         path.write_text(textwrap.dedent(source), encoding="utf-8")
         index = scan_path(path)
-        cfgs = build_cfgs(index)
-        findings = []
-        for cfg in cfgs:
-            findings.extend(analyze_function(cfg))
-        return findings
+        return analyze_project(index, build_cfgs(index))
+
+
+def source_line_of(source: str, needle: str) -> int:
+    """返回 needle 在（dedent 后）源码中的 1-based 行号。"""
+    for lineno, line in enumerate(textwrap.dedent(source).splitlines(), 1):
+        if needle in line:
+            return lineno
+    raise AssertionError(f"source 中找不到: {needle}")
 
 
 class IntraproceduralTaintTest(unittest.TestCase):
@@ -170,6 +174,123 @@ class ExampleProjectTest(unittest.TestCase):
         self.assertEqual(by_type["PATH"].severity, "medium")
         # 参数化查询的 /safe 视图不得产生告警
         self.assertNotIn("safe", [f.flow for f in findings])
+
+
+class InterproceduralTest(unittest.TestCase):
+    def test_import_alias_resolves_to_sink(self):
+        findings = analyze_source(
+            """
+            from os import system as run_cmd
+            from flask import request
+
+            def h():
+                run_cmd(request.args.get("c"))
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].sink, "os.system")
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_module_alias_resolves_to_sink(self):
+        findings = analyze_source(
+            """
+            import subprocess as sp
+            from flask import request
+
+            def h():
+                sp.run(request.args.get("c"), shell=True)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].sink, "subprocess.run")
+
+    def test_chained_call_leaf_matches_sink(self):
+        findings = analyze_source(
+            """
+            from flask import request
+
+            def h(get_conn):
+                get_conn().cursor().execute(f"... {request.args.get('q')}")
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "SQLI")
+
+    def test_internal_return_propagates_to_caller_sink(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def read_cmd():
+                return request.args.get("c")
+
+            def h():
+                os.system(read_cmd())
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertTrue(findings[0].source_site.startswith("m.py:"), findings[0].flow)
+
+    def test_tainted_argument_reaches_callee_sink(self):
+        source = """
+            import os
+            from flask import request
+
+            def run(cmd):
+                os.system(cmd)
+
+            def handle():
+                run(request.args.get("c"))
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        finding = findings[0]
+        self.assertEqual(finding.sink, "os.system")
+        # 发现归位到 callee 内的 sink 行；source 与调用点同行
+        self.assertEqual(finding.line, source_line_of(source, "os.system(cmd)"))
+        self.assertEqual(
+            finding.source_site, f"m.py:{source_line_of(source, 'run(request.args.get')}"
+        )
+        self.assertIn("(run)", finding.flow)
+        self.assertIn("(os.system)", finding.flow)
+
+    def test_transitive_two_hop_summary(self):
+        source = """
+            import os
+            from flask import request
+
+            def run(cmd):
+                os.system(cmd)
+
+            def middle(cmd):
+                run(cmd)
+
+            def handle():
+                middle(request.args.get("c"))
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        # 发现应归位到 run 内部的 sink 行（而非 middle/handle 的调用行）
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(cmd)"))
+        self.assertIn("middle", findings[0].flow)
+
+    def test_keyword_argument_to_internal_call_is_documented_gap(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def run(cmd=None):
+                os.system(cmd)
+
+            def handle():
+                run(cmd=request.args.get("c"))
+            """
+        )
+        # 已声明局限：过程间摘要只映射位置参数，kwargs 不传播（M4 补）
+        self.assertEqual(findings, [])
 
 
 if __name__ == "__main__":

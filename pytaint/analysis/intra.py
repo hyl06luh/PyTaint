@@ -1,4 +1,4 @@
-"""过程内污点分析（M2）。
+"""污点分析引擎：过程内（M2）+ 过程间摘要（M3）。
 
 在 M1 的 CFG 上做前向 may 数据流：抽象域是“变量 → 污点标签集合”，
 worklist 迭代到不动点。语义要点：
@@ -9,10 +9,19 @@ worklist 迭代到不动点。语义要点：
 - 净化函数调用返回干净值（kill）；其余调用把“接收者 + 实参”的污点
   传播给返回值（保守：``len(x)`` 也视为可能携带污点）；
 - sink 只检查声明的敏感参数位置（如 ``execute`` 只看 SQL 字符串），
-  因此参数化查询天然是负例；
-- 过程间传播自 M3 接入，当前跨函数调用不传播（除接收者/实参规则外）。
+  因此参数化查询天然是负例。
 
-已知近似详见 docs/design.md 5.1 与 docs/supported.md。
+M3 过程间：
+
+- 项目内函数按“名字末段”建立调用索引（无类型信息，方法调用同样匹配）；
+- 函数摘要 = 哪些位置参数/内部 source 能到达返回值、哪些位置参数能到达
+  内部 sink（含 sink 位点）；整项目迭代求摘要不动点后，再做一次收集
+  findings 的最终遍；
+- 模块级 import 别名被解析（``from os import system as cmd`` 的调用
+  仍能命中 ``os.system``）；链式调用（``get_conn().cursor().execute``）
+  按属性名末段匹配 sink。
+
+已知近似详见 docs/design.md 5.5/6.1 与 docs/supported.md 第 7 节。
 """
 
 from __future__ import annotations
@@ -22,12 +31,22 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from pytaint.analysis.lattice import EMPTY_TAINT, TaintLabel, TaintSet
+from pytaint.analysis.summary import (
+    EMPTY_SUMMARY,
+    FuncSummary,
+    SinkSite,
+    build_internal_index,
+    merge_summaries,
+)
 from pytaint.frontend.cfg import FunctionCFG
 from pytaint.models import builtin
 
 __all__ = ["Finding", "analyze_function", "analyze_project"]
 
-_PROPAGATING_EDGE_KINDS = frozenset({"fall", "true", "false", "back", "continue", "break", "except"})
+_PROPAGATING_EDGE_KINDS = frozenset(
+    {"fall", "true", "false", "back", "continue", "break", "except"}
+)
+_PARAM_PREFIX = "param#"
 
 
 @dataclass(frozen=True)
@@ -74,8 +93,16 @@ class _State:
 class _Context:
     cfg: FunctionCFG
     file: str
+    qualname: str
+    aliases: dict[str, str]
+    internal: dict[str, list[FunctionCFG]]
+    summaries: dict[str, FuncSummary]
+    collect: bool
+    seen: set
     findings: list[Finding] = field(default_factory=list)
-    seen: set[tuple[str, int, str, str]] = field(default_factory=set)
+    # 摘要收集：return 语句处的污点标签；param -> 内部 sink 位点
+    return_taint: set[TaintLabel] = field(default_factory=set)
+    param_sinks: dict[int, set[SinkSite]] = field(default_factory=dict)
 
     def site(self, lineno: int) -> str:
         return f"{self.file}:{lineno}"
@@ -92,18 +119,22 @@ def _dotted(node: ast.AST | None) -> str | None:
     return None
 
 
+def _resolve(dotted: str | None, aliases: dict[str, str]) -> str | None:
+    """把 import 别名解析为完整点分名（只替换首段）。"""
+    if not dotted:
+        return dotted
+    head, sep, rest = dotted.partition(".")
+    target = aliases.get(head)
+    if target is None:
+        return dotted
+    return f"{target}.{rest}" if rest else target
+
+
 def _base_name(node: ast.AST) -> str | None:
     while isinstance(node, (ast.Attribute, ast.Subscript)):
         node = node.value
     if isinstance(node, ast.Name):
         return node.id
-    return None
-
-
-def _first_var(node: ast.AST) -> str | None:
-    for child in ast.walk(node):
-        if isinstance(child, ast.Name):
-            return child.id
     return None
 
 
@@ -160,9 +191,11 @@ def _expr_taint(
         return EMPTY_TAINT
     if isinstance(expr, ast.Attribute):
         result: TaintSet = EMPTY_TAINT
-        dotted = _dotted(expr)
-        if dotted and builtin.is_source_attr(dotted):
-            result |= {_label(ctx, lineno, dotted)}
+        orig = _dotted(expr)
+        resolved = _resolve(orig, ctx.aliases)
+        if resolved and builtin.is_source_attr(resolved):
+            # 标签 kind 保留用户书写形式（显示友好），匹配用解析后的名字
+            result |= {_label(ctx, lineno, orig or resolved)}
         if expr.value is not None:
             result |= _expr_taint(expr.value, state, ctx, lineno)
         return result
@@ -173,7 +206,7 @@ def _expr_taint(
         _assign_target(expr.target, taint, state, ctx, lineno)
         return taint
     if isinstance(expr, ast.Lambda):
-        return EMPTY_TAINT  # 不分析 lambda 体（M2 边界）
+        return EMPTY_TAINT  # 不分析 lambda 体（边界）
     if isinstance(expr, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
         # 近似：不理解推导式内的绑定，保守合并 iter 与元素表达式
         taint: TaintSet = EMPTY_TAINT
@@ -193,14 +226,24 @@ def _expr_taint(
 
 
 def _call_taint(call: ast.Call, state: _State, ctx: _Context, lineno: int) -> TaintSet:
-    dotted = _dotted(call.func) or ""
-    if builtin.is_sanitizer_call(dotted):
-        return EMPTY_TAINT  # kill
-    if builtin.is_source_call(dotted):
-        return {_label(ctx, lineno, dotted)}
+    orig = _dotted(call.func)
+    dotted = _resolve(orig, ctx.aliases)
+    leaf = dotted.rsplit(".", 1)[-1] if dotted else (
+        call.func.attr if isinstance(call.func, ast.Attribute) else None
+    )
 
-    # sink 检查对任何位置出现的调用生效（含嵌套在表达式里的调用）
-    _check_sink(call, dotted, state, ctx, lineno)
+    if dotted and builtin.is_sanitizer_call(dotted):
+        return EMPTY_TAINT  # kill
+    if dotted and builtin.is_source_call(dotted):
+        return {_label(ctx, lineno, orig or dotted)}
+
+    # sink 检查对任何位置出现的调用生效（含嵌套在表达式里的调用）；
+    # 链式调用（点分名缺失）退化为属性名末段匹配
+    _check_sink(call, dotted, leaf, state, ctx, lineno)
+
+    # 项目内函数：按摘要做过程间传播
+    if leaf and leaf in ctx.internal:
+        return _internal_call_result(call, leaf, state=state, ctx=ctx, lineno=lineno)
 
     result: TaintSet = EMPTY_TAINT
     if isinstance(call.func, ast.Attribute):
@@ -214,14 +257,91 @@ def _call_taint(call: ast.Call, state: _State, ctx: _Context, lineno: int) -> Ta
     return result
 
 
+def _internal_call_result(
+    call: ast.Call,
+    leaf: str,
+    state: _State,
+    ctx: _Context,
+    lineno: int,
+) -> TaintSet:
+    """用 callee 摘要处理对项目内函数的调用（上下文不敏感）。"""
+    arg_taints = [_expr_taint(arg, state, ctx, lineno) for arg in call.args]
+
+    candidates = ctx.internal.get(leaf, [])
+    summary = merge_summaries(
+        [ctx.summaries.get(cfg.function.qualname, EMPTY_SUMMARY) for cfg in candidates]
+    )
+
+    result: TaintSet = EMPTY_TAINT
+    for index in summary.return_params:
+        if index < len(arg_taints):
+            result |= arg_taints[index]
+    result |= summary.return_concrete
+
+    # 摘要传递组合：callee 的“参数→sink”位点继承给 caller 的对应参数，
+    # 两跳及以上的调用链（handle -> middle -> run）才能收敛
+    for param_index, sites in summary.param_sinks.items():
+        if param_index >= len(arg_taints):
+            continue
+        for label in arg_taints[param_index]:
+            if label.kind.startswith(_PARAM_PREFIX):
+                caller_index = int(label.kind[len(_PARAM_PREFIX):])
+                ctx.param_sinks.setdefault(caller_index, set()).update(sites)
+
+    if ctx.collect:
+        caller_site = ctx.site(lineno)
+        for param_index, sites in summary.param_sinks.items():
+            if param_index >= len(arg_taints):
+                continue
+            concrete = {
+                label for label in arg_taints[param_index] if not label.kind.startswith(_PARAM_PREFIX)
+            }
+            if not concrete:
+                continue
+            source = min(concrete, key=lambda item: (item.site, item.kind))
+            for site in sites:
+                key = (site.file, site.line, site.sink, source.site, caller_site)
+                if key in ctx.seen:
+                    continue
+                ctx.seen.add(key)
+                ctx.findings.append(
+                    Finding(
+                        file=site.file,
+                        line=site.line,
+                        sink=site.sink,
+                        vuln_type=site.vuln_type,
+                        severity=site.severity,
+                        cwe=site.cwe,
+                        source_site=source.site,
+                        source_kind=source.kind,
+                        flow=(
+                            f"{source.site}({source.kind}) -> "
+                            f"{caller_site}({leaf}) -> {site.file}:{site.line}({site.sink})"
+                        ),
+                    )
+                )
+    return result
+
+
 def _check_sink(
     call: ast.Call,
-    dotted: str,
+    dotted: str | None,
+    leaf: str | None,
     state: _State,
     ctx: _Context,
     lineno: int,
 ) -> None:
-    info = builtin.sink_info(dotted)
+    info = None
+    sink_name = None
+    for candidate in (dotted, leaf):
+        if not candidate:
+            continue
+        info = builtin.sink_info(candidate)
+        if info is not None:
+            # sink 名优先用解析后的完整点分名（如 from os import system as cmd
+            # 的调用应报告 os.system），其次调用名末段，最后是规则模式
+            sink_name = dotted or candidate
+            break
     if info is None:
         return
     pattern, vuln, severity, cwe, positions = info
@@ -240,7 +360,27 @@ def _check_sink(
     if not tainted:
         return
 
-    label = min(tainted, key=lambda item: (item.site, item.kind))
+    # 参数污点进入 callee 内部 sink：记录到摘要（无论是否为符号参数标签）
+    for label in tainted:
+        if label.kind.startswith(_PARAM_PREFIX):
+            param_index = int(label.kind[len(_PARAM_PREFIX):])
+            sites = ctx.param_sinks.setdefault(param_index, set())
+            sites.add(
+                SinkSite(
+                    file=ctx.file,
+                    line=lineno,
+                    sink=sink_name or pattern,
+                    vuln_type=vuln,
+                    severity=severity,
+                    cwe=cwe,
+                )
+            )
+
+    concrete = {label for label in tainted if not label.kind.startswith(_PARAM_PREFIX)}
+    if not concrete or not ctx.collect:
+        return
+
+    label = min(concrete, key=lambda item: (item.site, item.kind))
     flow = f"{label.site}({label.kind})"
     last_site = None
     for mapping in state.sites.values():
@@ -249,9 +389,9 @@ def _check_sink(
             break
     if last_site and last_site != label.site:
         flow += f" -> {last_site}"
-    flow += f" -> {ctx.site(lineno)}({pattern})"
+    flow += f" -> {ctx.site(lineno)}({sink_name or pattern})"
 
-    key = (ctx.file, lineno, pattern, label.site)
+    key = (ctx.file, lineno, sink_name or pattern, label.site)
     if key in ctx.seen:
         return
     ctx.seen.add(key)
@@ -259,7 +399,7 @@ def _check_sink(
         Finding(
             file=ctx.file,
             line=lineno,
-            sink=_dotted(call.func) or pattern,
+            sink=sink_name or pattern,
             vuln_type=vuln,
             severity=severity,
             cwe=cwe,
@@ -268,6 +408,21 @@ def _check_sink(
             flow=flow,
         )
     )
+
+
+def _apply_import(stmt: ast.Import | ast.ImportFrom, ctx: _Context) -> None:
+    """函数内 import 同样更新别名表（作用于当前函数的分析）。"""
+    if isinstance(stmt, ast.Import):
+        for alias in stmt.names:
+            if alias.asname:
+                ctx.aliases[alias.asname] = alias.name
+            else:
+                bind = alias.name.split(".")[0]
+                ctx.aliases[bind] = bind
+    elif stmt.module and not stmt.level:
+        for alias in stmt.names:
+            bind = alias.asname or alias.name
+            ctx.aliases[bind] = f"{stmt.module}.{alias.name}"
 
 
 def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
@@ -288,7 +443,8 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
     elif isinstance(stmt, ast.Expr):
         _expr_taint(stmt.value, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.Return):
-        _expr_taint(stmt.value, state, ctx, stmt.lineno)
+        taint = _expr_taint(stmt.value, state, ctx, stmt.lineno)
+        ctx.return_taint |= taint
     elif isinstance(stmt, ast.Raise):
         _expr_taint(stmt.exc, state, ctx, stmt.lineno)
         _expr_taint(stmt.cause, state, ctx, stmt.lineno)
@@ -310,18 +466,57 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
             if isinstance(target, ast.Name):
                 state.vars.pop(target.id, None)
                 state.sites.pop(target.id, None)
-    # Import / Pass / match / 嵌套定义等：M2 不产生污点事实
+    elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
+        _apply_import(stmt, ctx)
+    # Pass / match / 嵌套定义等：不产生污点事实
 
 
-def analyze_function(cfg: FunctionCFG) -> list[Finding]:
-    """在函数 CFG 上求不动点，返回污点发现列表。"""
-    ctx = _Context(cfg=cfg, file=cfg.function.file or "<unknown>")
+def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel]]:
+    """为位置参数创建符号标签（方法跳过 self/cls），返回初始事实。"""
+    state = _State()
+    node = cfg.function.node
+    labels: list[TaintLabel] = []
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return state, labels
+    params = [*node.args.posonlyargs, *node.args.args]
+    for param in params:
+        if param.arg in ("self", "cls"):
+            continue
+        index = len(labels)
+        label = TaintLabel(site=f"{cfg.function.qualname}#arg{index}", kind=f"{_PARAM_PREFIX}{index}")
+        labels.append(label)
+        state.vars[param.arg] = frozenset({label})
+    return state, labels
+
+
+def analyze_function(
+    cfg: FunctionCFG,
+    *,
+    aliases: dict[str, str] | None = None,
+    internal: dict[str, list[FunctionCFG]] | None = None,
+    summaries: dict[str, FuncSummary] | None = None,
+    collect: bool = True,
+    seen: set | None = None,
+) -> tuple[FuncSummary, list[Finding]]:
+    """在函数 CFG 上求不动点，返回 (函数摘要, 污点发现)。"""
+    ctx = _Context(
+        cfg=cfg,
+        file=cfg.function.file or "<unknown>",
+        qualname=cfg.function.qualname,
+        aliases=dict(aliases or {}),
+        internal=internal or {},
+        summaries=summaries or {},
+        collect=collect,
+        seen=seen if seen is not None else set(),
+    )
+
+    seed, _param_labels = _param_seed_state(cfg)
 
     outs: dict[int, _State] = {}
     queue: deque[int] = deque([cfg.entry])
     while queue:
         block_id = queue.popleft()
-        state = _State()
+        state = seed.copy()
         for pred in cfg.predecessors(block_id):
             if pred in outs:
                 state.merge(outs[pred])
@@ -336,19 +531,67 @@ def analyze_function(cfg: FunctionCFG) -> list[Finding]:
             if edge.src == block_id and edge.kind in _PROPAGATING_EDGE_KINDS:
                 queue.append(edge.dst)
 
-    return ctx.findings
+    return_params = set()
+    return_concrete = set()
+    for label in ctx.return_taint:
+        if label.kind.startswith(_PARAM_PREFIX):
+            return_params.add(int(label.kind[len(_PARAM_PREFIX):]))
+        else:
+            return_concrete.add(label)
+    summary = FuncSummary(
+        return_params=frozenset(return_params),
+        return_concrete=frozenset(return_concrete),
+        param_sinks={k: tuple(sorted(v, key=lambda s: (s.file, s.line, s.sink))) for k, v in ctx.param_sinks.items()},
+    )
+    return summary, ctx.findings
 
 
 def analyze_project(
     index,
     cfgs: list[FunctionCFG] | None = None,
 ) -> list[Finding]:
-    """对索引中的全部函数做过程内分析（过程间传播自 M3 接入）。"""
+    """整项目分析：先迭代求摘要不动点，再做一次收集 findings 的最终遍。"""
     if cfgs is None:
         from pytaint.frontend.cfg import build_cfgs
 
         cfgs = build_cfgs(index)
+
+    internal = build_internal_index(cfgs)
+    alias_by_file = {
+        str(module.path): dict(module.imports)
+        for module in index.modules
+    }
+
+    summaries: dict[str, FuncSummary] = {}
+    max_iterations = max(3, len(cfgs) + 1)
+    for _ in range(max_iterations):
+        changed = False
+        for cfg in cfgs:
+            aliases = alias_by_file.get(cfg.function.file, {})
+            summary, _ = analyze_function(
+                cfg,
+                aliases=aliases,
+                internal=internal,
+                summaries=summaries,
+                collect=False,
+            )
+            if summary != summaries.get(cfg.function.qualname):
+                summaries[cfg.function.qualname] = summary
+                changed = True
+        if not changed:
+            break
+
+    seen: set = set()
     findings: list[Finding] = []
     for cfg in cfgs:
-        findings.extend(analyze_function(cfg))
+        aliases = alias_by_file.get(cfg.function.file, {})
+        _, function_findings = analyze_function(
+            cfg,
+            aliases=aliases,
+            internal=internal,
+            summaries=summaries,
+            collect=True,
+            seen=seen,
+        )
+        findings.extend(function_findings)
     return findings

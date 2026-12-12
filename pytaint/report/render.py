@@ -13,7 +13,7 @@ from pytaint.frontend.parser import ProjectIndex
 if TYPE_CHECKING:  # 仅类型标注，避免渲染层反向依赖分析层的运行时
     from pytaint.analysis.intra import Finding
 
-STAGE = "M2"
+STAGE = "M3"
 
 
 def _payload(index: ProjectIndex, findings) -> dict:
@@ -52,7 +52,7 @@ def render_scan(index: ProjectIndex, findings, fmt: str = "text") -> str:
         return json.dumps(_payload(index, findings), ensure_ascii=False, indent=2)
 
     lines = [
-        f"PyTaint {__version__} — {STAGE} 过程内污点分析",
+        f"PyTaint {__version__} — {STAGE} 过程间污点分析",
         f"扫描路径: {index.root}",
         f"Python 文件: {index.file_count}（解析失败 {len(index.errors)}）",
         f"函数: {index.function_count}",
