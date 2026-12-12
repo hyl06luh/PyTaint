@@ -41,3 +41,16 @@ jobs:
           assert {f["vuln_type"] for f in data["findings"]} == {"SQLI", "CMDI", "PATH", "XSS"}
           print("smoke ok:", stats)
           PY
+
+      - name: Generate and validate SARIF
+        run: |
+          pytaint scan examples/vuln_flask --format sarif --exit-zero > pytaint.sarif
+          python - <<'PY'
+          import json
+          data = json.load(open("pytaint.sarif", encoding="utf-8"))
+          assert data["version"] == "2.1.0", data["version"]
+          results = data["runs"][0]["results"]
+          assert len(results) == 4, results
+          assert all(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in results)
+          print("sarif ok")
+          PY

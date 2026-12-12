@@ -78,6 +78,20 @@ class CliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)["stats"]["findings"], 4)
 
+    def test_sarif_output(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, out, _ = run_cli(["scan", str(examples), "--format", "sarif"])
+
+        self.assertEqual(code, 1)
+        payload = json.loads(out)
+        self.assertEqual(payload["version"], "2.1.0")
+        results = payload["runs"][0]["results"]
+        self.assertEqual(len(results), 4)
+        self.assertEqual(
+            {r["ruleId"] for r in results}, {"SQLI", "CMDI", "PATH", "XSS"}
+        )
+        self.assertTrue(all(r["locations"] for r in results))
+
 
 class CfgCliTest(unittest.TestCase):
     def test_cfg_json_lists_example_functions(self):
