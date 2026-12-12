@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from pytaint.analysis.intra import analyze_project
-from pytaint.frontend.cfg import build_cfg, build_cfgs
+from pytaint.frontend.cfg import build_cfgs
 from pytaint.frontend.parser import scan_path
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
@@ -272,6 +272,23 @@ class InterproceduralTest(unittest.TestCase):
         )
         # 参数在 callee 内被净化：摘要不得记录 param -> sink
         self.assertEqual(findings, [])
+
+    def test_plain_function_parameter_named_self_is_seeded(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def helper(self):
+                os.system(self)
+
+            def h():
+                helper(request.args.get("c"))
+            """
+        )
+        # 普通函数的 self 参数不跳过，位置参数映射不能错位
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
 
     def test_method_call_name_does_not_shadow_internal_function(self):
         findings = analyze_source(

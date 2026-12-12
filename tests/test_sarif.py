@@ -1,6 +1,5 @@
 import json
 import unittest
-from pathlib import Path
 
 from pytaint.report.sarif import SARIF_SCHEMA, SARIF_VERSION, build_sarif, render_sarif
 

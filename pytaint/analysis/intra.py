@@ -525,7 +525,9 @@ def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel], list[
         return state, labels, names
     params = [*node.args.posonlyargs, *node.args.args]
     for param in params:
-        if param.arg in ("self", "cls"):
+        # 仅方法跳过首个 self/cls；普通函数里名为 self/cls 的参数
+        # 仍应按位置参与摘要，否则调用点参数下标会整体错位
+        if param.arg in ("self", "cls") and "." in cfg.function.qualname:
             continue
         index = len(labels)
         label = TaintLabel(site=f"{cfg.function.qualname}#arg{index}", kind=f"{_PARAM_PREFIX}{index}")

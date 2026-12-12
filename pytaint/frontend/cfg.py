@@ -319,8 +319,6 @@ class _CFGBuilder:
             first_handler = handler_entries[0]
             for block_id in region_blocks:
                 self._edge(block_id, first_handler, "except")
-        unhandled_exit_kind = None
-
         if stmt.finalbody:
             final_block = self._new_block(label=f"finally@{stmt.lineno}")
             self._link(body_frontier + handler_frontier, final_block)

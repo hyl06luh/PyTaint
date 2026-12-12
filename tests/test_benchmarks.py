@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from benchmarks.evaluate import ablation, evaluate, load_cases
+from benchmarks.evaluate import Case, ablation, evaluate, load_cases, type_breakdown
 
 CASES = Path(__file__).resolve().parents[1] / "benchmarks" / "cases"
 
@@ -86,6 +86,23 @@ class ReportTest(unittest.TestCase):
             summary = json.loads((Path(tmp) / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["cases"], 40)
             self.assertIn("总体指标", (Path(tmp) / "summary.md").read_text(encoding="utf-8"))
+
+
+class TypeBreakdownTest(unittest.TestCase):
+    def test_uses_recorded_matched_indices(self):
+        case = Case(
+            name="x",
+            path=Path("."),
+            expected=[
+                {"file": "app.py", "line": 1, "type": "SQLI", "should_report": True},
+                {"file": "app.py", "line": 2, "type": "CMDI", "should_report": True},
+            ],
+        )
+        details = [{"case": "x", "tp": 1, "fp": 0, "fn": 1, "matched": [1], "findings": []}]
+        stats = type_breakdown([case], details)
+        # 命中第二个、漏掉第一个：不能按 "index < tp" 归属
+        self.assertEqual(stats["SQLI"]["fn"], 1)
+        self.assertEqual(stats["CMDI"]["tp"], 1)
 
 
 if __name__ == "__main__":

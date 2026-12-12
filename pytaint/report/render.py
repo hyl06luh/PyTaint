@@ -5,13 +5,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict
-from typing import TYPE_CHECKING
 
 from pytaint import __version__
 from pytaint.frontend.parser import ProjectIndex
-
-if TYPE_CHECKING:  # 仅类型标注，避免渲染层反向依赖分析层的运行时
-    from pytaint.analysis.intra import Finding
 
 STAGE = "M4"
 

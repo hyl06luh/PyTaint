@@ -137,6 +137,7 @@ def evaluate(
                 "tp": tp,
                 "fp": fp,
                 "fn": fn,
+                "matched": sorted(matched),
                 "expected_vulnerable": bool(positives),
                 "findings": [
                     {
@@ -186,7 +187,7 @@ def type_breakdown(cases: list[Case], details: list[dict]) -> dict:
                 continue
             vuln_type = expectation.get("type") or "UNKNOWN"
             bucket = stats.setdefault(vuln_type, {"tp": 0, "fn": 0, "fp": 0})
-            matched = index < detail["tp"]
+            matched = index in set(detail.get("matched", []))
             bucket["tp" if matched else "fn"] += 1
         for finding in detail["findings"]:
             if finding["type"] and finding["type"] not in stats:
