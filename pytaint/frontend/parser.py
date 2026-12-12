@@ -126,7 +126,7 @@ def _function_info(node: ast.AST, qualname: str, file: str = "") -> FunctionInfo
 
 
 def _collect_routes(node: ast.AST, qualname: str, module: ModuleInfo) -> None:
-    for index, dec in enumerate(getattr(node, "decorator_list", [])):
+    for _, dec in enumerate(getattr(node, "decorator_list", [])):
         name = _decorator_name(dec)
         leaf = name.rsplit(".", 1)[-1]
         if leaf not in ROUTE_METHODS:
@@ -140,7 +140,6 @@ def _collect_routes(node: ast.AST, qualname: str, module: ModuleInfo) -> None:
                 framework=_route_framework(name),
             )
         )
-        _ = index
 
 
 def _index_module(tree: ast.Module, module: ModuleInfo) -> None:

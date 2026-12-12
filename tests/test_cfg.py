@@ -186,5 +186,119 @@ class ExampleProjectTest(unittest.TestCase):
             self.assertTrue(cfg.predecessors(cfg.exit), cfg.function.qualname)
 
 
+class CfgInvariantTest(unittest.TestCase):
+    """对刁钻控制流构造做全局不变式检查（源自 M1 自查探针）。"""
+
+    CASES = {
+        "nested": """
+def f(xs, ys):
+    for x in xs:
+        for y in ys:
+            if y:
+                break
+        else:
+            continue
+        if x:
+            return x
+    return None
+""",
+        "while_else_break": """
+def g(n):
+    while n:
+        n -= 1
+        if n == 3:
+            break
+    else:
+        n = 0
+    return n
+""",
+        "try_finally_return_in_try": """
+def h(p):
+    for p in p:
+        try:
+            return p
+        finally:
+            print(p)
+""",
+        "unreachable_after_continue": """
+def k(xs):
+    for x in xs:
+        if x:
+            continue
+            dead = 1
+    return 0
+""",
+        "while_true_break_only": """
+def w():
+    while True:
+        if done():
+            break
+    return 2
+""",
+    }
+
+    @staticmethod
+    def invariants(cfg):
+        problems = []
+        ids = {b.id for b in cfg.blocks}
+        for edge in cfg.edges:
+            if edge.src not in ids or edge.dst not in ids:
+                problems.append(f"悬空边 {edge}")
+            if edge.src == cfg.exit:
+                problems.append(f"出口块有出边 {edge}")
+        if not cfg.predecessors(cfg.exit):
+            problems.append("出口块无前驱")
+        reachable = {cfg.entry}
+        stack = [cfg.entry]
+        while stack:
+            for dst in cfg.successors(stack.pop()):
+                if dst not in reachable:
+                    reachable.add(dst)
+                    stack.append(dst)
+        hidden = ids - reachable - cfg.unreachable
+        if hidden:
+            problems.append(f"未标记的不可达块: {sorted(hidden)}")
+        return problems
+
+    def test_tricky_constructs_hold_invariants(self):
+        for name, source in self.CASES.items():
+            with self.subTest(case=name):
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp, "m.py")
+                    path.write_text(textwrap.dedent(source), encoding="utf-8")
+                    funcs = list(scan_path(path).iter_functions())
+                    cfgs = [build_cfg(func) for func in funcs]
+                    self.assertTrue(cfgs)
+                    for cfg in cfgs:
+                        self.assertEqual(self.invariants(cfg), [])
+
+    def test_return_in_try_does_not_leak_except_edge_to_exit(self):
+        cfg = build_from_source(self.CASES["try_finally_return_in_try"])["h"]
+        self.assertEqual(cfg.successors(cfg.exit), [])
+
+    def test_try_else_is_outside_exception_region(self):
+        cfg = build_from_source(
+            """
+def f(a):
+    try:
+        x = 1
+    except ValueError:
+        x = 2
+    else:
+        risky(a)
+    return x
+"""
+        )["f"]
+
+        else_blocks = [
+            b.id
+            for b in cfg.blocks
+            if any(type(s).__name__ == "Expr" for s in b.stmts)
+        ]
+        except_sources = {e.src for e in cfg.edges if e.kind == "except"}
+        self.assertTrue(except_sources)
+        self.assertEqual(else_blocks and except_sources & set(else_blocks), set())
+
+
 if __name__ == "__main__":
     unittest.main()

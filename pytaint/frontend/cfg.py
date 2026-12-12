@@ -291,9 +291,15 @@ class _CFGBuilder:
     ) -> list[tuple[int, str]]:
         region_start = len(self.blocks)
         body_frontier = self._build_seq(stmt.body, frontier, loop)
+        # 异常边只覆盖 try 体：orelse 中的异常不会被本 try 的 handler 捕获
+        body_end = len(self.blocks)
         if stmt.orelse:
             body_frontier = self._build_seq(stmt.orelse, body_frontier, loop)
-        region_blocks = list(range(region_start, len(self.blocks)))
+        region_blocks = [
+            block_id
+            for block_id in range(region_start, body_end)
+            if self._can_raise(block_id)
+        ]
 
         handler_entries: list[int] = []
         handler_frontier: list[tuple[int, str]] = []
@@ -327,9 +333,8 @@ class _CFGBuilder:
                 for block_id in region_blocks:
                     self._edge(block_id, final_block, "except")
             final_frontier = self._build_seq(stmt.finalbody, [(final_block, "fall")], loop)
-            unhandled_exit_kind = "raise"
             # 未处理异常经 finally 后向函数外传播（近似：单一出口边）
-            self._record_exit_for(final_block, unhandled_exit_kind)
+            self._record_exit_for(final_block, "raise")
             return final_frontier
 
         if handler_entries:
@@ -339,6 +344,17 @@ class _CFGBuilder:
 
         # 纯 try/else：异常直接向上传播
         return body_frontier
+
+    def _can_raise(self, block_id: int) -> bool:
+        """异常边只应挂在“可能抛出异常”的块上：排除出口块与已终止块。"""
+        if block_id == self.exit_id:
+            return False
+        block = self.blocks[block_id]
+        if any(isinstance(s, (ast.Return, ast.Raise)) for s in block.stmts):
+            return False
+        return not any(
+            e.src == block_id and e.kind in ("return", "raise") for e in self.edges
+        )
 
     def _ensure_exit(self) -> int:
         if self.exit_id is None:

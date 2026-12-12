@@ -150,7 +150,7 @@ def render_cfg_dot(cfgs) -> str:
     lines = [
         "digraph pytaint_cfg {",
         "  // 边语义: fall=顺序 true/false=分支 back=回边",
-        "// continue/break=循环跳转 except=异常 return/raise=离开函数",
+        "  // continue/break=循环跳转 except=异常 return/raise=离开函数",
         "  rankdir=TB;",
     ]
     for index, cfg in enumerate(cfgs):
