@@ -13,7 +13,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M0 | 仓库骨架、CLI、支持矩阵、CI | 已完成 |
 | M1 | `ast` 索引 + 函数内 CFG | 已完成 |
 | M2 | 过程内污点传播 + sanitizer | 已完成 |
-| M3 | 调用图 + 函数摘要（过程间） | 计划中 |
+| M3 | 调用图 + 函数摘要（过程间） | 已完成 |
 | M4 | Flask/Django 语义 + SARIF 报告 | 计划中 |
 | M5 | 标注样例集 + 基线对比 | 计划中 |
 | M6 | 文档、demo、release、公开仓库 | 计划中 |
@@ -47,7 +47,7 @@ pytaint cfg examples/vuln_flask --dot --out cfg.dot
 当前（M2）输出示例：
 
 ```text
-PyTaint 0.0.1 — M2 过程内污点分析
+PyTaint 0.0.1 — M3 过程间污点分析
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -60,8 +60,8 @@ Python 文件: 1（解析失败 0）
       flow: app.py:29(request.args.get) -> app.py:31(os.system)
   [MEDIUM] PATH(CWE-22) app.py:39 sink=open
       flow: app.py:37(request.args.get) -> app.py:39(open)
-  [HIGH] XSS(CWE-1336) app.py:47 sink=render_template_string
-      flow: app.py:45(request.args.get) -> app.py:47(render_template_string)
+  [HIGH] XSS(CWE-1336) app.py:47 sink=flask.render_template_string
+      flow: app.py:45(request.args.get) -> app.py:47(flask.render_template_string)
 ```
 
 退出码：扫描成功且无高危发现为 0；存在高危污点路径返回 1（CI 门禁），`--exit-zero` 可关闭；路径不存在为 2。
@@ -116,14 +116,13 @@ pytaint scan examples/vuln_flask --format json
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M2）
+## 局限（M3）
 
-- 过程间不传播：污点在函数边界丢失，M3 引入函数摘要与调用图。
-- `from os import system` 等 import 别名、`conn.cursor().execute` 链式调用不解析。
-- 任意调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，无类型信息，同名方法可能误报。
+- 过程间为上下文不敏感摘要（0-CFA 风格）；kwargs 传参到项目内函数不映射。
+- 项目内函数按“名字末段”解析调用（含方法调用），无类型信息：同名方法共享摘要，可能引入不精确。
+- 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
 - 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill。
-- 完整逐跳路径与路径可行性判定分别在 M3 / M4。
-- CFG 层的近似口径见 `docs/supported.md` 第 7 节（`with`/`match`/异常边粒度等）。
+- 完整逐跳路径与路径可行性判定在 M4；CFG 层近似口径见 `docs/supported.md` 第 7 节。
 
 ## License
 

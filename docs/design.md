@@ -118,13 +118,38 @@
 - 任意调用的返回值保守携带实参污点，`.execute/.open` 方法名匹配可能误报（如 `ThreadPoolExecutor.execute`）；
 - 路径重建目前是“source → 最近写入位 → sink”，完整 hop 链与路径可行性判定分别留待 M3/M4。
 
-## 6. 规划中的算法（占位，随实现更新）
+## 6. 已实现：过程间摘要（M3）
 
-### 6.1 过程间摘要（M3）
+### 6.1 摘要与调用解析（`analysis/summary.py`）
 
-- `summary(f) = {param → return, param → sink, param → param}`；调用图自底向上，递归用不动点；上下文敏感作为开关。
-- 与讲义对应：函数摘要等价于过程间分析的传递函数组合；IFDS 要求流函数可分配，污点集合传播满足该性质。
+- 调用索引：项目内函数按“名字末段”建立 `leaf -> [FunctionCFG]` 映射；无类型信息，`self.method()` 等方法调用同样按名匹配，同名候选取摘要并集；
+- 函数摘要三要素：
+  - `return_params`：哪些位置参数的污点能到达返回值；
+  - `return_concrete`：函数内部真实 source 的污点能到达返回值；
+  - `param_sinks`：哪些位置参数的污点能到达内部 sink（`SinkSite` 含文件/行/调用点分名/漏洞类型/严重级/CWE）；
+- 参数以符号标签 `param#i` 表示（方法跳过 self/cls）；kwargs 到内部调用的映射不支持（已用测试固化为已知局限）。
 
-### 6.2 路径回溯与 SARIF（M4）
+### 6.2 求解流程（`analysis/intra.py`）
 
-- 完整 hop 链：在 def-use 之上记录传播边，回溯输出每一跳；SARIF 输出接入 GitHub Code Scanning；规则外置 YAML。
+- `analyze_project`：先整项目迭代求摘要不动点（任一函数摘要变化即重算全部函数），收敛后做一次 `collect=True` 的最终遍收集 findings；
+- 过程间传播：内部调用的返回值污点 = 实参中落在 `return_params` 的标签 ∪ `return_concrete`；实参污点命中 `param_sinks` 时，发现归位到 callee 内 sink 行，flow 记录“source -> 调用点(callee) -> sink 行”；
+- 摘要传递组合：callee 的 `param_sinks` 继承给 caller 的对应参数，使两跳及以上的链（`handle -> middle -> run`）收敛；
+- 中间迭代的 findings 丢弃，只有最终遍产出，避免摘要未收敛时的重复报告。
+
+### 6.3 import 别名与链式调用
+
+- parser 收集模块级 import 绑定（别名 → 完整点分名），函数内 import 在分析时动态并入；
+- 匹配用解析后的名字（`from os import system as cmd` 命中 `os.system`），污点标签的 kind 保留用户书写形式（显示友好）；
+- 点分名缺失的链式调用（`get_conn().cursor().execute`）按属性名末段匹配 sink；
+- sink 名优先报告解析后的完整点分名（如 `flask.render_template_string`），便于定位真实来源。
+
+### 6.4 与讲义概念的对应
+
+- 函数摘要是“过程间分析的传递函数组合”的可计算近似；上下文不敏感对应 0-CFA 风格的调用点合并，上下文敏感（k-CFA/对象敏感）留作后续开关。
+
+## 7. 规划中的工作（M4）
+
+- 完整 hop 链：在 def-use 之上记录传播边，回溯输出每一跳；
+- SARIF 输出接入 GitHub Code Scanning；
+- source/sink/sanitizer 规则外置为 YAML（加载器），替换硬编码表；
+- kwargs 到内部调用的映射、字段敏感访问路径、上下文敏感开关。

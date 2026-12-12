@@ -119,3 +119,37 @@
 - 调用图 + 函数摘要（`analysis/summary.py`）：参数→返回/参数→sink 传播，解决 `get_db().cursor()` 链式调用与跨函数污点。
 - import 别名解析（模块级 Import/ImportFrom 追踪），减少 `from os import system` 的漏报。
 - 字段敏感访问路径与更精确的传播边记录，为完整 hop 链做准备。
+
+## M3 — 过程间摘要（2026-12-12）
+
+### 目标与结果
+
+实现项目内函数摘要与过程间传播：跨函数污点、import 别名、链式调用 sink 匹配。结果：41 个测试全部通过；示例项目 4 条发现不变；两跳链（handle→middle→run）正确归位到 run 内的 sink 行。
+
+### 决策记录
+
+1. **摘要三要素 + 符号参数标签，而不是完整的“参数→参数”传播矩阵。**
+   `return_params` / `return_concrete` / `param_sinks` 覆盖了课程演示需要的两类跨函数流（返回值携带、参数直达 sink）；“参数→参数”（`g(a,b)` 把 a 的污点写进 b）留作 M4，避免摘要结构过早复杂化。
+2. **整项目迭代求摘要不动点，而不是拓扑序。**
+   递归与相互调用无需先排序；收敛由摘要集合的单调增长保证，迭代上限 `max(3, n+1)` 防御性截断。中间迭代的 findings 全部丢弃，只有收敛后的最终遍产出——否则会产出基于旧摘要的重复/不完整报告。
+3. **调用按“名字末段”解析，无类型信息。**
+   `self.helper()` 与模块级 `helper()` 都能命中；同名候选合并摘要。代价是名字碰撞带来的不精确，已写入 supported.md 第 7 节；类型推断超出课程范围。
+4. **标签 kind 保留用户书写形式，匹配用别名解析后的名字。**
+   首版把 `request.args.get` 显示成 `flask.request.args.get`（解析后真名），显示噪声大；改为“解析用于匹配、显示用原名”，sink 名例外——报告解析后的完整点分名（如 `flask.render_template_string`）更利于定位真实来源。
+5. **kwargs 到项目内函数不映射，用测试固化为已知局限。**
+   位置参数之外（kwargs、`*args` 展开）的对应关系需要形参名信息与更细的调用约定，M3 明确不做；测试 `test_keyword_argument_to_internal_call_is_documented_gap` 防止未来无意识破坏该边界声明。
+6. **摘要传递组合（callee 的 param_sinks 继承给 caller 参数）。**
+   首版两跳链（handle→middle→run）0 发现——middle 的摘要没有继承 run 的 sink 位点。修复后收敛，测试固化。这是本次唯一由测试暴露的实现缺陷，其余 4 个失败均为测试断言写错（行号硬编码、解析后 sink 名）。
+
+### 验证数据
+
+- `python -m pytest`：41 passed（M0 8 + M1 15 + M2 14 + M3 9，含 async 补齐用例）。
+- `pytaint scan examples/vuln_flask --exit-zero`：4 条发现不变（行 23/31/39/47）；XSS sink 名显示为 `flask.render_template_string`（解析后真名）。
+- 过程间用例：别名（`run_cmd`→`os.system`）、模块别名（`sp.run`→`subprocess.run`）、链式调用、内部返回值传播、参数直达 sink（flow 三跳 `source -> 调用点(run) -> m.py:6(os.system)`）、两跳链各 1 条发现，kwargs 负例 0 条。
+
+### M4 待办承接
+
+- 规则外置 YAML（加载器替换 `models/builtin.py` 硬编码表）+ SARIF 输出。
+- 完整 hop 链：传播边记录 + 路径可行性判定（SMT）。
+- kwargs/`*args` 到内部调用的映射、字段敏感访问路径、上下文敏感开关。
+- 基准评测（M5）：40 个标注样例 + Bandit/Semgrep/Pysa 对比。

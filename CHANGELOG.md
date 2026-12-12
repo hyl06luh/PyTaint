@@ -6,6 +6,33 @@
 
 ## [Unreleased]
 
+### M3 — 过程间摘要（2026-12-12）
+
+#### Added
+
+- 函数摘要 `pytaint/analysis/summary.py`：`return_params` / `return_concrete` / `param_sinks`（SinkSite 含文件/行/调用点分名/CWE）；项目内函数按“名字末段”建立调用索引（含方法调用，同名候选取并集）。
+- `analyze_project` 改为两阶段：整项目迭代求摘要不动点，收敛后单次最终遍收集 findings（中间迭代不产出，避免重复）。
+- 过程间传播：内部调用的返回值污点按摘要传播；实参污点命中 callee 的 `param_sinks` 时，发现归位到 callee 内 sink 行，flow 记录“source -> 调用点(callee) -> sink 行”；摘要传递组合使两跳以上链路收敛（`handle -> middle -> run` 用测试固化）。
+- import 别名解析：parser 收集模块级绑定（别名 → 完整点分名），函数内 import 动态并入；`from os import system as cmd` / `import subprocess as sp` 均可命中（测试固化）。
+- 链式调用末段匹配：`get_conn().cursor().execute(...)` 按属性名 `execute` 命中 sink（测试固化）。
+- 污点标签的 kind 保留用户书写形式，sink 名报告解析后的完整点分名（如 `flask.render_template_string`）。
+- `async for` / `async with` 的 CFG 与污点处理（M2 自查补齐，测试固化）。
+- 测试新增 9 个用例（别名/链式/过程间返回值/参数到 sink/两跳链/kwargs 局限固化/async），合计 41 个全部通过。
+
+#### Changed
+
+- 扫描横幅更新为 “M3 过程间污点分析”；XSS 类 sink 名显示为解析后的完整点分名（如 `flask.render_template_string`）。
+- `analyze_function` 签名变更（返回 `(FuncSummary, findings)`，新增关键字参数），对外入口 `analyze_project` 不变。
+
+#### Fixed
+
+- M2 自查修复：`async for`/`async with` 缺失导致的过程间/循环污点漏报（`1bbc60f`）。
+- 摘要传递组合缺失导致的两跳链漏报（由新增测试暴露）。
+
+#### Notes
+
+- 已声明局限更新：上下文不敏感（0-CFA 风格）、kwargs 到项目内函数不映射（测试固化）、按名字末段解析调用的不精确（详见 docs/supported.md 第 7 节）。
+
 ### M2 — 过程内污点分析（2026-12-12）
 
 #### Added
