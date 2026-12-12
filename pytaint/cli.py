@@ -12,6 +12,7 @@ from pytaint.frontend.cfg import build_cfgs
 from pytaint.frontend.parser import scan_path
 from pytaint.models.rules import default_ruleset, load_ruleset
 from pytaint.report.render import render_cfg_dot, render_cfgs, render_scan
+from pytaint.report.sarif import render_sarif
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,9 +27,9 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("path", help="待扫描的目录或文件")
     scan.add_argument(
         "--format",
-        choices=("text", "json"),
+        choices=("text", "json", "sarif"),
         default="text",
-        help="输出格式（默认 text；M4 起支持 sarif）",
+        help="输出格式（默认 text；sarif 用于 GitHub Code Scanning）",
     )
     scan.add_argument(
         "--exit-zero",
@@ -89,7 +90,10 @@ def main(argv: list[str] | None = None) -> int:
             load_ruleset(args.rules, base=default_ruleset()) if args.rules else None
         )
         findings = analyze_project(index, build_cfgs(index), ruleset=ruleset)
-        print(render_scan(index, findings, args.format))
+        if args.format == "sarif":
+            print(render_sarif(findings))
+        else:
+            print(render_scan(index, findings, args.format))
         for path, message in index.errors:
             print(f"警告：解析失败 {path}: {message}", file=sys.stderr)
         has_high = any(finding.severity == "high" for finding in findings)
