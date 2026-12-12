@@ -42,6 +42,7 @@
 ### Fixed
 
 - 构建要求从 `setuptools>=68` 下调至 `>=64`：本机 setuptools 为 65.5，`>=68` 会触发构建隔离联网下载并长时间无输出；下调后配合 `--no-build-isolation` 可离线安装。
+- 本机 setuptools 缺少 `bdist_wheel`：`--no-build-isolation` 安装前需先 `python -m pip install wheel`（2026-12-12 仓库迁移时确认并补装）。
 
 ### Notes
 

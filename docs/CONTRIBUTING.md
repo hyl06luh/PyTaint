@@ -46,3 +46,5 @@ pytaint scan examples/vuln_flask --format json
 ```
 
 涉及打包或入口点变化时，另需在干净的虚拟环境中重跑 `pip install -e .` 与 `pytaint --version`。
+
+本机（Windows）注意：setuptools 缺 `bdist_wheel`，使用 `--no-build-isolation` 安装前需先执行 `python -m pip install wheel`；CI（Linux）无需此步骤。

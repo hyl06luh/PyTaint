@@ -69,6 +69,11 @@
 - `pytaint cfg examples/vuln_flask --dot --out out_ping.dot`：DOT 括号配平、节点/边齐全；本机未装 Graphviz，渲染验证留待 CI/Linux 环境。
 - `pytaint cfg --function no_such_fn`：返回码 2，报“找不到函数”。
 
+### 工程备注（2026-12-12）
+
+- 仓库从 `D:\桌面\soft1\PyTaint` 迁移至 `D:\sa-lab2\PyTaint`（与课程讲义、开发大纲同处一个工作区）；git 历史不受影响（同盘移动）。
+- 迁移后重新执行 editable 安装时暴露本机环境缺口：setuptools 缺 `bdist_wheel`，`--no-build-isolation` 安装失败且会先卸载旧链接。补装 `wheel` 后恢复。此前的 M0“安装成功”实际依赖一次被中断的安装残留，未真正验证过干净安装路径——已在 CHANGELOG 补记。
+
 ### M2 待办承接
 
 - `analysis/lattice.py`：污点标签集合格与并运算；`analysis/intra.py`：在 CFG 上跑 worklist 不动点。
