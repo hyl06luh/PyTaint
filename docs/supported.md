@@ -11,8 +11,8 @@
 | 函数级 CFG 构建 | 支持 | M1 | 语句级基本块 + 虚拟出口块；`pytaint cfg --dot` 导出 Graphviz |
 | Flask 装饰器路由 | 支持（仅识别） | M0 | `@app.route`、`@app.get/post/put/delete/patch` |
 | Flask 请求对象污点建模 | 计划中 | M4 | `request.args/form/json/cookies/headers/files` |
-| Django `urlpatterns` 路由 | 计划中 | M4 | `path()` / `re_path()` |
-| Django 请求对象污点建模 | 计划中 | M4 | `request.GET/POST/body/META` |
+| Django `urlpatterns` 路由 | 支持 | M4 | `path()` / `re_path()` / `url()` |
+| Django 请求对象污点建模 | 支持 | M4 | `request.GET/POST/body/META` |
 | 异步视图（`async def`） | 计划中 | M2 | 语法已索引，数据流待支持 |
 | 类方法 / 继承 | 部分 | M3 | 方法已索引，动态分派保守处理 |
 
@@ -21,7 +21,7 @@
 | 类别 | 状态 | 里程碑 |
 | --- | --- | --- |
 | Flask `request.args/form/json/cookies/headers/values/files` | 支持 | M2 |
-| Django `request.GET/POST/body/META` | 计划中 | M4 |
+| Django `request.GET/POST/body/META` | 支持 | M4 |
 | `input()`、命令行参数 | 不支持 | — |
 | 数据库读出的数据 | 不支持 | — |
 
@@ -52,9 +52,9 @@
 | --- | --- | --- |
 | text 报告 | 支持 | M0 |
 | json 报告 | 支持 | M0 |
-| 污点发现（source → 最近写入位 → sink；跨函数含调用点） | 支持 | M2/M3 |
-| 完整逐跳路径 + 路径可行性 | 计划中 | M4 |
-| SARIF（GitHub Code Scanning） | 计划中 | M4 |
+| 污点发现与完整逐跳路径（`hops`，封顶 8 跳） | 支持 | M2–M4 |
+| 路径可行性判定（SMT） | 计划中 | M5 |
+| SARIF（GitHub Code Scanning，含 codeFlows） | 支持 | M4 |
 | CI 退出码策略（高危 → 1，`--exit-zero` 可关） | 支持 | M2 |
 
 ## 6. 已知不支持（永久或长期）
@@ -79,7 +79,6 @@
 ### 污点层（M2/M3）
 
 - 过程间为上下文不敏感摘要（0-CFA 风格合并调用点）。
-- kwargs 传参到项目内函数不映射（位置参数之外的过程间传播缺失，已用测试固化）。
 - 项目内函数按“名字末段”解析调用，无类型信息：同名方法会共享摘要，可能引入不精确。
 - 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`），可能误报。
 - `.execute` / `.open` 按方法名匹配，无类型信息，同名方法（如 `ThreadPoolExecutor.execute`）可能误报。

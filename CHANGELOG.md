@@ -6,6 +6,32 @@
 
 ## [Unreleased]
 
+### M4 — 规则、Django、hop 链与 SARIF（2026-12-12）
+
+#### Added
+
+- 规则外置：`pytaint/models/rules.py` 加载 YAML，默认规则随包分发（`pytaint/data/rules/flask.yaml`、`django.yaml`）；`--rules FILE` 在默认规则上扩展（同名 sink 覆盖），加载时校验 version/severity/cwe/positions/match。
+- Django 路由：解析 `urlpatterns` 的 `path()/re_path()/url()`，`RouteInfo.framework="django"`；Django source 与 `mark_safe` 进入默认规则。
+- 完整 hop 链：每个污点标签记录传播链（保序去重、封顶 8 跳），`Finding` 新增 `hops`；`flow` 展示全部中间位点。
+- SARIF 2.1.0 输出：`--format sarif`，rules 去重、level 映射、`codeFlows.threadFlows` 绑定 hops；CI 新增 SARIF 生成与校验步骤。
+- 过程间 kwargs：`FuncSummary.param_names` + 关键字实参按形参名映射到参数下标（原“已知缺口”测试翻转为正例）。
+- 测试新增 12 个用例（规则加载/校验/自定义 sink、Django 路由、hop 链、SARIF、kwargs），合计 59 个全部通过。
+
+#### Changed
+
+- 默认规则来源从 `pytaint/models/builtin.py` 改为随包 YAML，硬编码表与仓库根 `rules/` 目录移除；规则参考迁至 `docs/rules.md`。
+- `scan --format` 增加 `sarif`；`scan --rules` 可在默认规则上追加/覆盖。
+- 依赖新增 `PyYAML>=6.0`（Package Data 随 wheel 分发）。
+
+#### Fixed
+
+- `--rules` 首版会整体替换默认规则（用户文件未写 source 时不报）；改为在默认规则基础上扩展。
+
+#### Notes
+
+- SARIF 的 `codeFlows` 依赖 M4 的 hops；无 hops 的发现不输出 codeFlows。
+- 上下文本敏感、字段敏感与路径可行性（SMT）仍未实现，见 docs/supported.md 第 7 节。
+
 ### M3 — 过程间摘要（2026-12-12）
 
 #### Added

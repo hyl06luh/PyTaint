@@ -14,7 +14,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M1 | `ast` 索引 + 函数内 CFG | 已完成 |
 | M2 | 过程内污点传播 + sanitizer | 已完成 |
 | M3 | 调用图 + 函数摘要（过程间） | 已完成 |
-| M4 | Flask/Django 语义 + SARIF 报告 | 计划中 |
+| M4 | 规则 YAML、Django 路由、hop 链、SARIF | 已完成 |
 | M5 | 标注样例集 + 基线对比 | 计划中 |
 | M6 | 文档、demo、release、公开仓库 | 计划中 |
 
@@ -42,12 +42,18 @@ pytaint cfg examples/vuln_flask --function ping
 
 # 导出全部函数的 CFG 为 Graphviz DOT（需本机安装 Graphviz 才能渲染）
 pytaint cfg examples/vuln_flask --dot --out cfg.dot
+
+# SARIF 报告（GitHub Code Scanning / 其他消费方）
+pytaint scan examples/vuln_flask --format sarif --exit-zero > pytaint.sarif
+
+# 自定义规则：在默认规则上追加/覆盖
+pytaint scan examples/vuln_flask --rules ./my-rules.yaml
 ```
 
 当前（M2）输出示例：
 
 ```text
-PyTaint 0.0.1 — M3 过程间污点分析
+PyTaint 0.0.1 — M4 规则驱动污点分析
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -89,7 +95,7 @@ Python 文件: 1（解析失败 0）
 
 ```text
 pytaint/           分析器实现（frontend / analysis / models / report）
-rules/             source / sink / sanitizer 的 YAML 规则（M4 启用）
+pytaint/data/rules 随包分发的默认规则（flask.yaml / django.yaml）
 benchmarks/        标注样例与 expected.jsonl（M5）
 examples/          故意含漏洞的示例应用
 tests/             pytest 用例
@@ -111,18 +117,20 @@ pytaint scan examples/vuln_flask --format json
 | [CHANGELOG.md](CHANGELOG.md) | 对外可见的变化；每个里程碑必须更新 |
 | [docs/supported.md](docs/supported.md) | 支持矩阵与能力边界 |
 | [docs/design.md](docs/design.md) | 架构与算法设计（随里程碑充实） |
+| [docs/rules.md](docs/rules.md) | 规则 YAML 的 schema 与自定义方式 |
 | [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 提交、测试与文档同步规范 |
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M3）
+## 局限（M4）
 
-- 过程间为上下文不敏感摘要（0-CFA 风格）；kwargs 传参到项目内函数不映射。
-- 项目内函数按“名字末段”解析调用（含方法调用），无类型信息：同名方法共享摘要，可能引入不精确。
+- 过程间为上下文不敏感摘要（0-CFA 风格）；调用按名字末段解析，同名方法共享摘要。
 - 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
-- 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill。
-- 完整逐跳路径与路径可行性判定在 M4；CFG 层近似口径见 `docs/supported.md` 第 7 节。
+- 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill；无路径可行性判定（SMT）。
+- hop 链封顶 8 跳，多路径汇合时保留较长链（非所有路径的真实并集）。
+- Django 仅解析字面量 `urlpatterns`，`include()`/动态路由不解析。
+- CFG 层近似口径见 `docs/supported.md` 第 7 节。
 
 ## License
 

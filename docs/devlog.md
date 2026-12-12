@@ -153,3 +153,41 @@
 - 完整 hop 链：传播边记录 + 路径可行性判定（SMT）。
 - kwargs/`*args` 到内部调用的映射、字段敏感访问路径、上下文敏感开关。
 - 基准评测（M5）：40 个标注样例 + Bandit/Semgrep/Pysa 对比。
+
+## M4 — 规则、Django、hop 链与 SARIF（2026-12-12）
+
+### 目标与结果
+
+完成规则外置、Django 路由、完整 hop 链、SARIF 与过程间 kwargs 映射。结果：59 个测试全部通过；示例项目 4 条发现不变；`--format sarif` 产出 2.1.0 报告，每条结果带 codeFlow。
+
+### 决策记录
+
+1. **默认规则随包分发（`pytaint/data/rules/*.yaml`），而不是仓库根 `rules/`。**
+   安装后 `importlib.resources` 仍能读到；根目录规则需复制才能被 installed CLI 使用，容易产生两份不同步的真相。原 `rules/` 目录已删除，参考文档迁至 `docs/rules.md`。
+2. **`--rules` 的语义是“在默认规则上扩展”，不是替换。**
+   首版按纯替换实现，测试立即暴露：用户只写 sink 增量时，默认 source 全部失效、整份扫描 0 发现。现在用户文件只需写增量或要覆盖的同名 sink。
+3. **规则加载严格校验（version/severity/cwe/positions/match），坏规则直接报错。**
+   静默忽略会让“规则写了但没生效”变成难查的假阴性；宁可启动失败。
+4. **hop 链以“标签 → 位点序列”存放，而不是按变量存最近位点。**
+   每个标签一条链（保序去重、封顶 8 跳）实现简单，足以支撑 flow 与 SARIF codeFlows；代价是多路径汇合时保留“更长的那条链”，不保证是所有路径的真实并集（已声明）。
+5. **`Finding.hops` 作为新字段（默认空元组），不破坏既有 JSON 消费方；SARIF 只在有 hops 时输出 codeFlows。**
+6. **Django 只解析字面量 `urlpatterns` 列表。**
+   `include()`、运行时拼接、自定义路由器不解析（无执行语义），避免“看起来支持、实际漏路由”的假象；已写入 supported.md。
+
+### 过程中的问题
+
+- `--rules` 首版整体替换默认规则 → 集成测试 0 发现；改为 base 合并后修复。
+- kwargs 映射实现后，M3 固化的“已知缺口”负例测试按预期翻转为正例，测试与 supported.md 同步更新（这是“用测试固化边界”的正常流程，不是回归）。
+
+### 验证数据
+
+- `python -m pytest`：59 passed（新增规则 7 + Django 2 + hop 1 + SARIF 4 + kwargs 1，含既有回归）。
+- `pytaint scan examples/vuln_flask --format sarif --exit-zero`：SARIF 2.1.0，4 条 result，每条 codeFlow 2 个位点。
+- `pytaint scan --rules custom.yaml`：自定义 sink `danger_sink` 可触发发现（测试覆盖）；非法规则（缺 cwe / 非法 severity / version≠1）报错退出。
+- 规则加载走包内资源：`default_ruleset()` 在安装态可用（editable 安装下验证；wheel 打包声明了 package-data）。
+
+### M5 待办承接
+
+- `benchmarks/cases/` 填充 40 个标注样例（漏洞类型 × 传播形态正交），`expected.jsonl` 驱动评测脚本；
+- 与 Bandit、Semgrep（必要时 Pysa）对比 precision/recall/耗时；消融实验（关闭净化/过程间/方法名匹配）；
+- 报告模板与图表数据落盘到 `benchmarks/results/`（不入库大文件，保留摘要）。

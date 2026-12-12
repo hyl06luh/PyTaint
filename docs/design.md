@@ -147,9 +147,34 @@
 
 - 函数摘要是“过程间分析的传递函数组合”的可计算近似；上下文不敏感对应 0-CFA 风格的调用点合并，上下文敏感（k-CFA/对象敏感）留作后续开关。
 
-## 7. 规划中的工作（M4）
+## 7. 已实现：规则、路由与报告工程化（M4）
 
-- 完整 hop 链：在 def-use 之上记录传播边，回溯输出每一跳；
-- SARIF 输出接入 GitHub Code Scanning；
-- source/sink/sanitizer 规则外置为 YAML（加载器），替换硬编码表；
-- kwargs 到内部调用的映射、字段敏感访问路径、上下文敏感开关。
+### 7.1 规则外置（`models/rules.py` + `pytaint/data/rules/*.yaml`）
+
+- 默认规则随包分发（`pytaint/data/rules/flask.yaml`、`django.yaml`），通过 `importlib.resources` 读取，安装后仍可用；
+- `--rules FILE` 在默认规则基础上扩展（同名 sink 覆盖），用户文件只需写增量；
+- 加载时严格校验：`version: 1`、sink 必须有合法 `severity` 与 `cwe`、`positions` 必须是非负整数列表、`match` 只能是 `attr`（sources）或 `call`（sinks/sanitizers）；非法规则直接报错而不是静默忽略；
+- 匹配语义与 M2/M3 一致：含 `.` 按限定名匹配，不含 `.` 按调用名末段匹配。
+
+### 7.2 Django 路由（`frontend/parser.py`）
+
+- 解析模块级 `urlpatterns = [path("x/", view), re_path(...), url(...)]`，提取路径常量与视图引用，`RouteInfo.framework="django"`；
+- Django 的 source（`request.GET/POST/body/META`）与 `mark_safe`（XSS）已进入默认规则集。
+
+### 7.3 完整 hop 链（`analysis/intra.py`）
+
+- 事实从“变量 → 标签”扩展为“标签 → 传播链”：每次赋值把当前位点追加到链上，保序去重、封顶 8 跳；
+- 报告同时给出 `flow`（人类可读，含 source kind 与 sink 名）与 `hops`（纯位点序列，供 SARIF codeFlows 使用）；
+- 过程间发现把“调用点”插入链中：`source -> ... -> 调用点(callee) -> callee 内 sink`。
+
+### 7.4 SARIF（`report/sarif.py`）
+
+- SARIF 2.1.0：`rules` 按漏洞类型去重，`level` 映射 high→error / medium→warning / low→note；
+- 每条 result 带 `physicalLocation`（Windows 路径归一化为 `/`）与 `properties`（severity/cwe/source/sink）；
+- `hops` 映射为 `codeFlows.threadFlows.locations`，可直接在 GitHub Code Scanning 中展示传播链。
+
+## 8. 规划中的工作（M5/M6）
+
+- 路径可行性（SMT）与字段敏感访问路径、上下文敏感开关；
+- M5 基准评测：40 个标注样例 + Bandit/Semgrep/Pysa 对比；
+- M6 发布：README/demo/release tag 与公开仓库收尾。
