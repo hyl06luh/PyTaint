@@ -36,6 +36,7 @@ class FuncSummary:
     return_params: frozenset[int] = frozenset()
     return_concrete: frozenset[TaintLabel] = frozenset()
     param_sinks: dict[int, tuple[SinkSite, ...]] = field(default_factory=dict)
+    param_names: tuple[str, ...] = ()
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, FuncSummary):
@@ -45,6 +46,7 @@ class FuncSummary:
             and self.return_concrete == other.return_concrete
             and {k: set(v) for k, v in self.param_sinks.items()}
             == {k: set(v) for k, v in other.param_sinks.items()}
+            and self.param_names == other.param_names
         )
 
     def is_empty(self) -> bool:
@@ -76,12 +78,16 @@ def merge_summaries(summaries) -> FuncSummary:
     return_params: set[int] = set()
     return_concrete: set[TaintLabel] = set()
     param_sinks: dict[int, set[SinkSite]] = {}
+    param_names: tuple[str, ...] = ()
     for summary in summaries:
         return_params |= summary.return_params
         return_concrete |= summary.return_concrete
+        if not param_names and summary.param_names:
+            param_names = summary.param_names
         for param_index, sites in summary.param_sinks.items():
             param_sinks.setdefault(param_index, set()).update(sites)
     merged.return_params = frozenset(return_params)
     merged.return_concrete = frozenset(return_concrete)
     merged.param_sinks = {k: tuple(sorted(v, key=lambda s: (s.file, s.line, s.sink))) for k, v in param_sinks.items()}
+    merged.param_names = param_names
     return merged

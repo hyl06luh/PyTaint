@@ -309,7 +309,7 @@ class InterproceduralTest(unittest.TestCase):
         self.assertEqual(findings[0].line, source_line_of(source, "os.system(cmd)"))
         self.assertIn("middle", findings[0].flow)
 
-    def test_keyword_argument_to_internal_call_is_documented_gap(self):
+    def test_keyword_argument_maps_to_parameter(self):
         findings = analyze_source(
             """
             import os
@@ -322,8 +322,35 @@ class InterproceduralTest(unittest.TestCase):
                 run(cmd=request.args.get("c"))
             """
         )
-        # 已声明局限：过程间摘要只映射位置参数，kwargs 不传播（M4 补）
-        self.assertEqual(findings, [])
+        # M4：关键字实参按形参名映射到摘要参数下标
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_hop_chain_records_intermediate_assignments(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                a = q
+                b = "prefix-" + a
+                os.system(b)
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        finding = findings[0]
+        q_line = source_line_of(source, 'q = request.args.get')
+        a_line = source_line_of(source, "a = q")
+        b_line = source_line_of(source, 'b = "prefix-"')
+        sink_line = source_line_of(source, "os.system(b)")
+
+        self.assertEqual(finding.hops[0], f"m.py:{q_line}")
+        self.assertEqual(finding.hops[1], f"m.py:{a_line}")
+        self.assertEqual(finding.hops[2], f"m.py:{b_line}")
+        self.assertEqual(finding.hops[-1], f"m.py:{sink_line}")
+        self.assertIn(f"m.py:{a_line}", finding.flow)
+        self.assertIn(f"m.py:{b_line}", finding.flow)
 
 
 if __name__ == "__main__":

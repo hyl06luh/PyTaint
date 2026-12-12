@@ -47,6 +47,7 @@ _PROPAGATING_EDGE_KINDS = frozenset(
     {"fall", "true", "false", "back", "continue", "break", "except"}
 )
 _PARAM_PREFIX = "param#"
+_MAX_HOPS = 8
 
 
 @dataclass(frozen=True)
@@ -60,30 +61,34 @@ class Finding:
     source_site: str
     source_kind: str
     flow: str
+    hops: tuple[str, ...] = ()
 
 
 class _State:
     """数据流事实：变量 → 污点集合，附 best-effort 的最近写入位置。"""
 
-    __slots__ = ("vars", "sites")
+    __slots__ = ("vars", "paths")
 
     def __init__(self):
         self.vars: dict[str, TaintSet] = {}
-        self.sites: dict[str, dict[TaintLabel, str]] = {}
+        # 每个污点标签的传播链（site 序列，首元素为 source 位置）
+        self.paths: dict[TaintLabel, tuple[str, ...]] = {}
 
     def copy(self) -> "_State":
         clone = _State()
         clone.vars = dict(self.vars)
-        clone.sites = {var: dict(mapping) for var, mapping in self.sites.items()}
+        clone.paths = dict(self.paths)
         return clone
 
     def merge(self, other: "_State") -> None:
         for var, labels in other.vars.items():
             self.vars[var] = self.vars.get(var, EMPTY_TAINT) | labels
-        for var, mapping in other.sites.items():
-            target = self.sites.setdefault(var, {})
-            for label, site in mapping.items():
-                target.setdefault(label, site)  # first-wins，保证不动点终止
+        for label, chain in other.paths.items():
+            current = self.paths.get(label)
+            if current is None or len(chain) > len(current) or (
+                len(chain) == len(current) and chain < current
+            ):
+                self.paths[label] = chain  # 保留更长的链，保证报告信息量
 
     def __eq__(self, other: object) -> bool:
         return isinstance(other, _State) and self.vars == other.vars
@@ -143,10 +148,16 @@ def _label(ctx: _Context, lineno: int, kind: str) -> TaintLabel:
     return TaintLabel(site=ctx.site(lineno), kind=kind)
 
 
-def _record_provenance(state: _State, var: str, labels: TaintSet, site: str) -> None:
-    mapping = state.sites.setdefault(var, {})
+def _record_paths(state: _State, labels: TaintSet, site: str) -> None:
+    """把赋值点追加到每个标签的传播链（去重相邻重复，长度封顶）。"""
     for label in labels:
-        mapping.setdefault(label, site)
+        previous = state.paths.get(label, (label.site,))
+        if previous[-1] == site:
+            continue
+        chain = tuple(dict.fromkeys(previous + (site,)))  # 保序去重
+        if len(chain) > _MAX_HOPS:
+            chain = (chain[0],) + chain[-_MAX_HOPS + 1:]
+        state.paths[label] = chain
 
 
 def _assign_target(
@@ -160,9 +171,7 @@ def _assign_target(
     if isinstance(target, ast.Name):
         state.vars[target.id] = taint  # 强更新：净化赋值会 kill
         if taint:
-            _record_provenance(state, target.id, taint, site)
-        else:
-            state.sites.pop(target.id, None)
+            _record_paths(state, taint, site)
     elif isinstance(target, (ast.Tuple, ast.List)):
         for element in target.elts:
             _assign_target(element, taint, state, ctx, lineno)
@@ -175,7 +184,7 @@ def _assign_target(
         # 容器级保守近似：写字段视为污染基础变量；已有污点不会被清理
         state.vars[base] = state.vars.get(base, EMPTY_TAINT) | taint
         if taint:
-            _record_provenance(state, base, taint, site)
+            _record_paths(state, taint, site)
 
 
 def _expr_taint(
@@ -267,14 +276,22 @@ def _internal_call_result(
 ) -> TaintSet:
     """用 callee 摘要处理对项目内函数的调用（上下文不敏感）。"""
     arg_taints = [_expr_taint(arg, state, ctx, lineno) for arg in call.args]
-    # 关键字实参表达式仍需求值：其中的 sink 调用与赋值副作用不能漏
+    # 关键字实参：先求值（其中的 sink 与赋值副作用不能漏），
+    # 再按形参名映射到位置参数下标（需要摘要的 param_names）
+    kw_taints: list[tuple[str | None, TaintSet]] = []
     for keyword in call.keywords:
-        _expr_taint(keyword.value, state, ctx, lineno)
+        kw_taints.append((keyword.arg, _expr_taint(keyword.value, state, ctx, lineno)))
 
     candidates = ctx.internal.get(leaf, [])
     summary = merge_summaries(
         [ctx.summaries.get(cfg.function.qualname, EMPTY_SUMMARY) for cfg in candidates]
     )
+    for name, taint in kw_taints:
+        if name and name in summary.param_names:
+            index = summary.param_names.index(name)
+            while len(arg_taints) <= index:
+                arg_taints.append(EMPTY_TAINT)
+            arg_taints[index] |= taint
 
     result: TaintSet = EMPTY_TAINT
     for index in summary.return_params:
@@ -303,11 +320,20 @@ def _internal_call_result(
             if not concrete:
                 continue
             source = min(concrete, key=lambda item: (item.site, item.kind))
+            source_chain = state.paths.get(source, (source.site,))
+            middles = [hop for hop in source_chain if hop != source.site]
             for site in sites:
                 key = (site.file, site.line, site.sink, source.site, caller_site)
                 if key in ctx.seen:
                     continue
                 ctx.seen.add(key)
+                flow = f"{source.site}({source.kind})"
+                for hop in middles:
+                    flow += f" -> {hop}"
+                flow += f" -> {caller_site}({leaf}) -> {site.file}:{site.line}({site.sink})"
+                hops = tuple(
+                    [source.site] + middles + [caller_site, f"{site.file}:{site.line}"]
+                )
                 ctx.findings.append(
                     Finding(
                         file=site.file,
@@ -318,10 +344,8 @@ def _internal_call_result(
                         cwe=site.cwe,
                         source_site=source.site,
                         source_kind=source.kind,
-                        flow=(
-                            f"{source.site}({source.kind}) -> "
-                            f"{caller_site}({leaf}) -> {site.file}:{site.line}({site.sink})"
-                        ),
+                        flow=flow,
+                        hops=hops,
                     )
                 )
     return result
@@ -385,15 +409,14 @@ def _check_sink(
         return
 
     label = min(concrete, key=lambda item: (item.site, item.kind))
+    chain = state.paths.get(label, (label.site,))
+    middles = [hop for hop in chain if hop != label.site]
     flow = f"{label.site}({label.kind})"
-    last_site = None
-    for mapping in state.sites.values():
-        if label in mapping:
-            last_site = mapping[label]
-            break
-    if last_site and last_site != label.site:
-        flow += f" -> {last_site}"
-    flow += f" -> {ctx.site(lineno)}({sink_name or pattern})"
+    for hop in middles:
+        flow += f" -> {hop}"
+    sink_site = ctx.site(lineno)
+    flow += f" -> {sink_site}({sink_name or pattern})"
+    hops = tuple([label.site] + middles + [sink_site])
 
     key = (ctx.file, lineno, sink_name or pattern, label.site)
     if key in ctx.seen:
@@ -410,6 +433,7 @@ def _check_sink(
             source_site=label.site,
             source_kind=label.kind,
             flow=flow,
+            hops=hops,
         )
     )
 
@@ -469,19 +493,19 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
         for target in stmt.targets:
             if isinstance(target, ast.Name):
                 state.vars.pop(target.id, None)
-                state.sites.pop(target.id, None)
     elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
         _apply_import(stmt, ctx)
     # Pass / match / 嵌套定义等：不产生污点事实
 
 
-def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel]]:
+def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel], list[str]]:
     """为位置参数创建符号标签（方法跳过 self/cls），返回初始事实。"""
     state = _State()
     node = cfg.function.node
     labels: list[TaintLabel] = []
+    names: list[str] = []
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return state, labels
+        return state, labels, names
     params = [*node.args.posonlyargs, *node.args.args]
     for param in params:
         if param.arg in ("self", "cls"):
@@ -489,8 +513,9 @@ def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel]]:
         index = len(labels)
         label = TaintLabel(site=f"{cfg.function.qualname}#arg{index}", kind=f"{_PARAM_PREFIX}{index}")
         labels.append(label)
+        names.append(param.arg)
         state.vars[param.arg] = frozenset({label})
-    return state, labels
+    return state, labels, names
 
 
 def analyze_function(
@@ -516,7 +541,7 @@ def analyze_function(
         seen=seen if seen is not None else set(),
     )
 
-    seed, _param_labels = _param_seed_state(cfg)
+    seed, _param_labels, param_names = _param_seed_state(cfg)
 
     outs: dict[int, _State] = {}
     queue: deque[int] = deque([cfg.entry])
@@ -552,6 +577,7 @@ def analyze_function(
         return_params=frozenset(return_params),
         return_concrete=frozenset(return_concrete),
         param_sinks={k: tuple(sorted(v, key=lambda s: (s.file, s.line, s.sink))) for k, v in ctx.param_sinks.items()},
+        param_names=tuple(param_names),
     )
     return summary, ctx.findings
 
