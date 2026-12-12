@@ -28,7 +28,7 @@ def run_cli(argv):
 
 
 class CliTest(unittest.TestCase):
-    def test_json_scan_returns_index_and_empty_findings(self):
+    def test_json_scan_returns_index_and_analysis_payload(self):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, "app.py").write_text(SAMPLE, encoding="utf-8")
             code, out, _ = run_cli(["scan", tmp, "--format", "json"])
@@ -39,8 +39,9 @@ class CliTest(unittest.TestCase):
             self.assertEqual(payload["stats"]["files"], 1)
             self.assertEqual(payload["stats"]["routes"], 1)
             self.assertEqual(payload["routes"][0]["path"], "/search")
+            # 样例只有 source 没有 sink：findings 为空但分析已启用
             self.assertEqual(payload["findings"], [])
-            self.assertFalse(payload["analysis"]["enabled"])
+            self.assertTrue(payload["analysis"]["enabled"])
 
     def test_text_scan_reports_counts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -55,6 +56,27 @@ class CliTest(unittest.TestCase):
         code, _, err = run_cli(["scan", "definitely-not-a-real-path-77a1"])
         self.assertEqual(code, 2)
         self.assertIn("路径不存在", err)
+
+    def test_scan_reports_findings_and_exit_code_1(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, out, _ = run_cli(["scan", str(examples), "--format", "json"])
+
+        self.assertEqual(code, 1)  # 存在 high 级发现
+        payload = json.loads(out)
+        self.assertEqual(payload["stats"]["findings"], 4)
+        self.assertEqual(len(payload["findings"]), 4)
+        self.assertEqual(
+            {f["vuln_type"] for f in payload["findings"]},
+            {"SQLI", "CMDI", "PATH", "XSS"},
+        )
+        # /safe 的参数化查询是负例
+        self.assertNotIn("safe", [f["flow"] for f in payload["findings"]])
+
+    def test_exit_zero_forces_return_code_0(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, out, _ = run_cli(["scan", str(examples), "--format", "json", "--exit-zero"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["stats"]["findings"], 4)
 
 
 class CfgCliTest(unittest.TestCase):

@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from pytaint import __version__
 from pytaint.frontend.parser import ProjectIndex
 
-STAGE = "M0"
+if TYPE_CHECKING:  # 仅类型标注，避免渲染层反向依赖分析层的运行时
+    from pytaint.analysis.intra import Finding
+
+STAGE = "M2"
 
 
-def _payload(index: ProjectIndex) -> dict:
+def _payload(index: ProjectIndex, findings) -> dict:
     return {
         "tool": {"name": "pytaint", "version": __version__, "stage": STAGE},
         "target": str(index.root),
@@ -21,6 +26,7 @@ def _payload(index: ProjectIndex) -> dict:
             "functions": index.function_count,
             "classes": index.class_count,
             "routes": index.route_count,
+            "findings": len(findings),
         },
         "routes": [
             {
@@ -32,21 +38,21 @@ def _payload(index: ProjectIndex) -> dict:
             }
             for route in index.iter_routes()
         ],
-        "findings": [],
+        "findings": [asdict(finding) for finding in findings],
         "analysis": {
-            "enabled": False,
-            "reason": "M0 骨架：污点分析自 M2 起接入，本次仅建立索引",
+            "enabled": True,
+            "scope": "intraprocedural (M2)；过程间摘要自 M3 接入",
         },
         "errors": [{"file": str(path), "error": msg} for path, msg in index.errors],
     }
 
 
-def render_scan(index: ProjectIndex, fmt: str = "text") -> str:
+def render_scan(index: ProjectIndex, findings, fmt: str = "text") -> str:
     if fmt == "json":
-        return json.dumps(_payload(index), ensure_ascii=False, indent=2)
+        return json.dumps(_payload(index, findings), ensure_ascii=False, indent=2)
 
     lines = [
-        f"PyTaint {__version__} — {STAGE} 骨架",
+        f"PyTaint {__version__} — {STAGE} 过程内污点分析",
         f"扫描路径: {index.root}",
         f"Python 文件: {index.file_count}（解析失败 {len(index.errors)}）",
         f"函数: {index.function_count}",
@@ -58,7 +64,13 @@ def render_scan(index: ProjectIndex, fmt: str = "text") -> str:
         lines.append("路由列表:")
         for route in routes:
             lines.append(f"  - {route.path} -> {route.view}（{route.file}:{route.lineno}）")
-    lines.append("分析能力: 尚未接入（M1–M4），本次仅建立索引，findings 为空。")
+    lines.append(f"发现 {len(findings)} 条疑似污点路径:")
+    for finding in findings:
+        lines.append(
+            f"  [{finding.severity.upper()}] {finding.vuln_type}({finding.cwe}) "
+            f"{finding.file}:{finding.line} sink={finding.sink}"
+        )
+        lines.append(f"      flow: {finding.flow}")
     return "\n".join(lines)
 
 

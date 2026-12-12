@@ -30,13 +30,14 @@ jobs:
 
       - name: Smoke scan example app
         run: |
-          pytaint scan examples/vuln_flask --format json > scan.json
+          pytaint scan examples/vuln_flask --format json --exit-zero > scan.json
           python - <<'PY'
           import json
           data = json.load(open("scan.json", encoding="utf-8"))
           stats = data["stats"]
           assert stats["files"] == 1, stats
           assert stats["routes"] == 5, stats
-          assert data["findings"] == [], data["findings"]
+          assert len(data["findings"]) == 4, data["findings"]
+          assert {f["vuln_type"] for f in data["findings"]} == {"SQLI", "CMDI", "PATH", "XSS"}
           print("smoke ok:", stats)
           PY

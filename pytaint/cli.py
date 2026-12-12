@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from pytaint import __version__
+from pytaint.analysis.intra import analyze_project
 from pytaint.frontend.cfg import build_cfgs
 from pytaint.frontend.parser import scan_path
 from pytaint.report.render import render_cfg_dot, render_cfgs, render_scan
@@ -27,6 +28,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("text", "json"),
         default="text",
         help="输出格式（默认 text；M4 起支持 sarif）",
+    )
+    scan.add_argument(
+        "--exit-zero",
+        action="store_true",
+        help="即使发现高危污点路径也让退出码为 0（CI 宽容模式）",
     )
 
     cfg = subparsers.add_parser("cfg", help="构建函数级控制流图（M1）")
@@ -72,9 +78,13 @@ def main(argv: list[str] | None = None) -> int:
     index = scan_path(target)
 
     if args.command == "scan":
-        print(render_scan(index, args.format))
+        findings = analyze_project(index, build_cfgs(index))
+        print(render_scan(index, findings, args.format))
         for path, message in index.errors:
             print(f"警告：解析失败 {path}: {message}", file=sys.stderr)
+        has_high = any(finding.severity == "high" for finding in findings)
+        if has_high and not args.exit_zero:
+            return 1
         return 0
 
     cfgs = _select_functions(build_cfgs(index), args.function)
