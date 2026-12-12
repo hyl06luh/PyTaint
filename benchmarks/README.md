@@ -42,3 +42,17 @@ benchmarks/
 - 按“漏洞类型 × 传播形态”正交取样：直接、拼接、跨函数、经容器、经字段、被净化。
 - 每个正例尽量配一个结构相似的负例，用于暴露误报。
 - 样例代码只依赖标准库，保证 CI 不需要安装 Flask/Django 即可扫描。
+
+## 生成与评测（M5）
+
+```bash
+python benchmarks/generate_cases.py          # 确定性生成 40 个用例
+python benchmarks/evaluate.py --ablation --baselines
+```
+
+- 用例由 `generate_cases.py` 中的声明式清单生成（28 正例 + 12 负例），
+  标注行号由标记自动计算；
+- `evaluate.py` 输出 finding 级 precision/recall/F1、按类型细分、消融
+  （no-sanitizer / no-interprocedural）与基线对比（Bandit/Semgrep，未安装则标记）；
+- 结果写入 `benchmarks/results/summary.json` 与 `summary.md`；
+  方法与结论见 `docs/evaluation.md`。

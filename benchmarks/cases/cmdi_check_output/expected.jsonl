@@ -1,0 +1,1 @@
+{"file": "app.py", "line": 7, "type": "CMDI", "sink": "subprocess.check_output", "should_report": true}

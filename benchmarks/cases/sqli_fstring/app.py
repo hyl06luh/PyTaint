@@ -1,0 +1,5 @@
+from flask import request
+
+def h(cur):
+    q = request.args.get("q")
+    cur.execute(f"SELECT * FROM t WHERE a = '{q}'")

@@ -1,0 +1,1 @@
+{"file": "app.py", "line": 5, "type": "XSS", "sink": "render_template_string", "should_report": true}

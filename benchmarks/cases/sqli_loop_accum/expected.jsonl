@@ -1,0 +1,1 @@
+{"file": "app.py", "line": 8, "type": "SQLI", "sink": "execute", "should_report": true}

@@ -1,0 +1,1 @@
+{"file": "app.py", "line": 5, "type": "XSS", "sink": "mark_safe", "should_report": true}

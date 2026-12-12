@@ -1,0 +1,608 @@
+{
+  "cases": 40,
+  "overall": {
+    "tp": 28,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "seconds": 0.0605
+  },
+  "by_type": {
+    "CMDI": {
+      "tp": 9,
+      "fn": 0,
+      "fp": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "CODE": {
+      "tp": 2,
+      "fn": 0,
+      "fp": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "PATH": {
+      "tp": 3,
+      "fn": 0,
+      "fp": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "SQLI": {
+      "tp": 11,
+      "fn": 0,
+      "fp": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "XSS": {
+      "tp": 3,
+      "fn": 0,
+      "fp": 0,
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "details": [
+    {
+      "case": "cmdi_alias_import",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 6,
+          "type": "CMDI",
+          "sink": "os.system",
+          "flow": "app.py:6(request.args.get) -> app.py:6(os.system)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_check_output",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 7,
+          "type": "CMDI",
+          "sink": "subprocess.check_output",
+          "flow": "app.py:6(request.args.get) -> app.py:7(subprocess.check_output)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_cross_function",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 6,
+          "type": "CMDI",
+          "sink": "os.system",
+          "flow": "app.py:9(request.args.get) -> app.py:9(run) -> app.py:6(os.system)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_kwargs",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 6,
+          "type": "CMDI",
+          "sink": "os.system",
+          "flow": "app.py:9(request.args.get) -> app.py:9(run) -> app.py:6(os.system)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_popen",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 7,
+          "type": "CMDI",
+          "sink": "os.popen",
+          "flow": "app.py:6(request.args.get) -> app.py:7(os.popen)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_return_to_sink",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 9,
+          "type": "CMDI",
+          "sink": "os.system",
+          "flow": "app.py:6(request.args.get) -> app.py:9(os.system)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_subprocess_list",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 7,
+          "type": "CMDI",
+          "sink": "subprocess.run",
+          "flow": "app.py:6(request.args.get) -> app.py:7(subprocess.run)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_subprocess_run",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 7,
+          "type": "CMDI",
+          "sink": "subprocess.run",
+          "flow": "app.py:6(request.args.get) -> app.py:7(subprocess.run)"
+        }
+      ]
+    },
+    {
+      "case": "cmdi_system_concat",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 7,
+          "type": "CMDI",
+          "sink": "os.system",
+          "flow": "app.py:6(request.args.get) -> app.py:7(os.system)"
+        }
+      ]
+    },
+    {
+      "case": "code_eval",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 4,
+          "type": "CODE",
+          "sink": "eval",
+          "flow": "app.py:4(request.args.get) -> app.py:4(eval)"
+        }
+      ]
+    },
+    {
+      "case": "code_exec_concat",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "CODE",
+          "sink": "exec",
+          "flow": "app.py:4(request.args.get) -> app.py:5(exec)"
+        }
+      ]
+    },
+    {
+      "case": "neg_basename",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_clean_function",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_constant_sink",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_django_clean_view",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_escape_sanitizer",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_helper_sanitizes",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_int_sanitizer",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_overwritten_clean",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_parameterized",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_shlex_quote",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_taint_to_nonsink",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "neg_unrelated_taint",
+      "tp": 0,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": false,
+      "findings": []
+    },
+    {
+      "case": "path_cross_function",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 4,
+          "type": "PATH",
+          "sink": "open",
+          "flow": "app.py:7(request.args.get) -> app.py:7(read) -> app.py:4(open)"
+        }
+      ]
+    },
+    {
+      "case": "path_open_concat",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "PATH",
+          "sink": "open",
+          "flow": "app.py:4(request.args.get) -> app.py:5(open)"
+        }
+      ]
+    },
+    {
+      "case": "path_open_join",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 7,
+          "type": "PATH",
+          "sink": "open",
+          "flow": "app.py:6(request.args.get) -> app.py:7(open)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_concat",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:4(request.args.get) -> app.py:5(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_container_dict",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 6,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:5(request.args.get) -> app.py:6(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_cross_function",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 4,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:7(request.args.get) -> app.py:7(query) -> app.py:4(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_executemany",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "SQLI",
+          "sink": "cur.executemany",
+          "flow": "app.py:4(request.args.get) -> app.py:5(cur.executemany)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_format",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:4(request.args.get) -> app.py:5(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_fstring",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:4(request.args.get) -> app.py:5(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_kwargs_helper",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 4,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:7(request.args.get) -> app.py:7(run_sql) -> app.py:4(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_list_index",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:4(request.args.getlist) -> app.py:5(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_loop_accum",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 8,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:4(request.args.get) -> app.py:7 -> app.py:8(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_percent",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:4(request.args.get) -> app.py:5(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "sqli_return_helper",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 7,
+          "type": "SQLI",
+          "sink": "cur.execute",
+          "flow": "app.py:4(request.args.get) -> app.py:7(cur.execute)"
+        }
+      ]
+    },
+    {
+      "case": "xss_cross_function_return",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 4,
+          "type": "XSS",
+          "sink": "flask.render_template_string",
+          "flow": "app.py:7(request.args.get) -> app.py:7(render) -> app.py:4(flask.render_template_string)"
+        }
+      ]
+    },
+    {
+      "case": "xss_mark_safe",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "XSS",
+          "sink": "django.utils.safestring.mark_safe",
+          "flow": "app.py:5(request.GET.get) -> app.py:5(django.utils.safestring.mark_safe)"
+        }
+      ]
+    },
+    {
+      "case": "xss_render_concat",
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "expected_vulnerable": true,
+      "findings": [
+        {
+          "file": "app.py",
+          "line": 5,
+          "type": "XSS",
+          "sink": "flask.render_template_string",
+          "flow": "app.py:4(request.args.get) -> app.py:5(flask.render_template_string)"
+        }
+      ]
+    }
+  ],
+  "baselines": {
+    "bandit": {
+      "available": true,
+      "case_tp": 21,
+      "case_fp": 6,
+      "case_fn": 7,
+      "precision": 0.7778,
+      "recall": 0.75
+    },
+    "semgrep": {
+      "available": false
+    }
+  }
+}

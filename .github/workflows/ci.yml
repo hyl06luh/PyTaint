@@ -54,3 +54,6 @@ jobs:
           assert all(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] for r in results)
           print("sarif ok")
           PY
+
+      - name: Benchmark evaluation
+        run: python benchmarks/evaluate.py --min-recall 0.95 --out-dir benchmarks/results
