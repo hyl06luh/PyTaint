@@ -81,18 +81,50 @@
 - `return`/`break` 与 `finally` 的交互按顺序路径近似，不重建“跳过 finally”的精确语义；
 - `and`/`or` 短路不拆分为独立节点：条件整体作为块谓词，短路语义放到 M2 的路径条件（守卫合取）中处理。
 
-## 5. 规划中的算法（占位，随实现更新）
+## 5. 已实现：过程内污点分析（M2）
 
-### 5.1 过程内污点（M2）
+### 5.1 抽象域与格（`analysis/lattice.py`）
 
-- 污点格：标签集合幂集，`⊔` 为并集；前向 may 分析；worklist 不动点。
-- 与讲义对应：到达定值（reaching definitions）框架，抽象域换成污点标签集。
+- `TaintLabel(site, kind)`：一个污点源实例，`site` 是 source 位置（文件:行），`kind` 是 source 类别（如 `request.args.get`）；
+- 每个变量映射到一个标签集合；序关系为子集包含，`⊔` 为集合并，`EMPTY_TAINT` 为最小元；
+- 这是讲义“数据流分析”框架中“抽象域 + ⊔ + 传递函数”三要素的直接落地。
 
-### 5.2 过程间摘要（M3）
+### 5.2 事实与传递函数（`analysis/intra.py`）
+
+- 事实 `_State`：`vars[var] = 标签集合`，附 best-effort 的 `sites[var][label] = 最近写入位置`（first-wins 合并，保证不动点终止）；
+- 求解：以 M1 的 CFG 为骨架，worklist 从 entry 出发迭代到 `vars` 不再变化；`return/raise` 边不向外传播事实；
+- 传递规则：
+  - 简单变量赋值是强更新（净化赋值 kill 污点）；属性/下标写入合并到最左侧基础变量（容器级保守近似）；
+  - 表达式污点递归求值：拼接/`%`/f-string/`.format`（经 BinOp/JoinedStr 子节点并集）、容器元素、下标读取；
+  - source：`request.args/form/...` 属性读取与 `request.args.get(...)` 调用产生新标签；
+  - 净化函数（`escape/int/shlex.quote/...`）调用返回干净值；其余调用把“接收者 + 实参”的污点并集传给返回值（保守，`len(x)` 亦可能污染，已声明为误报来源）；
+  - `for` 头块对迭代变量赋值：经回边自然处理循环内累积污点。
+
+### 5.3 sink 判定与敏感参数（`models/builtin.py`）
+
+- sink 匹配两级语义：含 `.` 的模式按限定名匹配（`os.system`、`subprocess.run`）；不含 `.` 的模式按调用名末段匹配（任意接收者的 `.execute/.open`）；
+- 每个 sink 声明敏感参数位置：`execute` 只看第 0 个参数（SQL 字符串），因此参数化查询天然是负例，不需要额外规则；
+- 命中即生成 `Finding`（文件、行、实际调用点分名、漏洞类型、严重级、CWE、source 位置与 flow 摘要）；去重键为 (文件, sink 行号, sink, source)。
+
+### 5.4 与讲义概念的对应
+
+- 到达定值框架：变量 → 污点集合替换“到达定义集合”，传递函数为“并 + kill（净化/强更新）”，worklist 不动点与合流性质同讲义；
+- may 分析的安全性：漏报方向受控（源全覆盖、传播保守），误报方向由 sink 参数位置与净化规则压缩。
+
+### 5.5 已知近似（与 devlog 决策一致）
+
+- 过程间不传播（M3 接入函数摘要后解决）；
+- `from os import system` 等 import 别名不解析；链式调用接收者（`conn.cursor().execute`）不解析；
+- 任意调用的返回值保守携带实参污点，`.execute/.open` 方法名匹配可能误报（如 `ThreadPoolExecutor.execute`）；
+- 路径重建目前是“source → 最近写入位 → sink”，完整 hop 链与路径可行性判定分别留待 M3/M4。
+
+## 6. 规划中的算法（占位，随实现更新）
+
+### 6.1 过程间摘要（M3）
 
 - `summary(f) = {param → return, param → sink, param → param}`；调用图自底向上，递归用不动点；上下文敏感作为开关。
 - 与讲义对应：函数摘要等价于过程间分析的传递函数组合；IFDS 要求流函数可分配，污点集合传播满足该性质。
 
-### 5.3 路径回溯（M2/M4）
+### 6.2 路径回溯与 SARIF（M4）
 
-- 从 sink 沿 def-use 链与调用边反向回溯到 source；同一 (source, sink) 保留最短路径。
+- 完整 hop 链：在 def-use 之上记录传播边，回溯输出每一跳；SARIF 输出接入 GitHub Code Scanning；规则外置 YAML。

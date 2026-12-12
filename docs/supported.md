@@ -20,7 +20,7 @@
 
 | 类别 | 状态 | 里程碑 |
 | --- | --- | --- |
-| Flask `request.args/form/json/cookies/headers/files` | 计划中 | M4 |
+| Flask `request.args/form/json/cookies/headers/values/files` | 支持 | M2 |
 | Django `request.GET/POST/body/META` | 计划中 | M4 |
 | `input()`、命令行参数 | 不支持 | — |
 | 数据库读出的数据 | 不支持 | — |
@@ -29,32 +29,33 @@
 
 | 类别 | 示例 | 状态 | 里程碑 |
 | --- | --- | --- | --- |
-| SQL 执行 | `cursor.execute`、`session.execute` | 计划中 | M2 |
-| 命令执行 | `os.system`、`os.popen`、`subprocess.*` | 计划中 | M2 |
-| 动态代码 | `eval`、`exec` | 计划中 | M2 |
-| 文件访问 | `open`、`pathlib.Path.open` | 计划中 | M2 |
-| 模板注入 | `render_template_string` | 计划中 | M4 |
+| SQL 执行 | 任意接收者的 `.execute` / `.executemany` | 支持 | M2 |
+| 命令执行 | `os.system`、`os.popen`、`subprocess.*` | 支持 | M2 |
+| 动态代码 | `eval`、`exec` | 支持 | M2 |
+| 文件访问 | `open`（仅第 0 个参数敏感） | 支持 | M2 |
+| 模板注入 | `render_template_string` | 支持 | M2 |
 | 反序列化 | `pickle.loads`、`yaml.load` | 计划中 | M4 |
 
 ## 4. Sanitizer（净化）
 
 | 类别 | 示例 | 状态 | 里程碑 |
 | --- | --- | --- | --- |
-| HTML 转义 | `escape`、`markupsafe.escape` | 计划中 | M2 |
-| 数值转换 | `int()`、`float()` | 计划中 | M2 |
-| Shell 转义 | `shlex.quote` | 计划中 | M2 |
-| 路径规范化 | `os.path.basename`、`secure_filename` | 计划中 | M2 |
-| 参数化查询识别 | SQL 占位符 + 参数分离 | 计划中 | M2 |
+| HTML 转义 | `escape`、`markupsafe.escape` | 支持 | M2 |
+| 数值转换 | `int()`、`float()` | 支持 | M2 |
+| Shell 转义 | `shlex.quote` | 支持 | M2 |
+| 路径规范化 | `os.path.basename`、`secure_filename` | 支持 | M2 |
+| 参数化查询识别 | SQL 占位符 + 参数分离 | 支持 | M2（经 sink 敏感参数位置实现） |
 
 ## 5. 输出与集成
 
 | 项 | 状态 | 里程碑 |
 | --- | --- | --- |
-| text 报告 | 支持（索引摘要） | M0 |
-| json 报告 | 支持（索引摘要） | M0 |
-| 漏洞路径（source → hops → sink） | 计划中 | M2 |
+| text 报告 | 支持 | M0 |
+| json 报告 | 支持 | M0 |
+| 污点发现（source → 最近写入位 → sink） | 支持 | M2 |
+| 完整逐跳路径 + 路径可行性 | 计划中 | M3 / M4 |
 | SARIF（GitHub Code Scanning） | 计划中 | M4 |
-| CI 退出码策略 | 计划中 | M2 |
+| CI 退出码策略（高危 → 1，`--exit-zero` 可关） | 支持 | M2 |
 
 ## 6. 已知不支持（永久或长期）
 
@@ -64,11 +65,21 @@
 - 第三方库内部的传播（仅按规则建模入口/出口）。
 - 并发与多进程语义。
 
-## 7. CFG 层的已知近似（M1）
+## 7. 已知近似与误报来源（M1/M2）
 
-以下不是缺陷而是声明的建模口径，详见 `docs/design.md` 4.4 节：
+以下不是缺陷而是声明的建模口径，详见 `docs/design.md` 4.4 与 5.5 节：
+
+### CFG 层（M1）
 
 - `with` 视为普通语句块，不建模上下文管理器的异常路径。
 - `match`、嵌套函数/类定义按普通语句处理，内部结构不展开。
 - `try` 的异常边以块为粒度；`break`/`return` 与 `finally` 的交互按顺序路径近似。
 - `and`/`or` 短路不拆分为独立 CFG 节点（放到 M2 路径条件处理）。
+
+### 污点层（M2）
+
+- 过程间不传播：污点在函数边界丢失（M3 函数摘要解决）。
+- `from os import system` 等 import 别名不解析；`conn.cursor().execute` 链式调用不解析。
+- 任意调用的返回值保守携带实参污点（如 `len(x)`），可能误报。
+- `.execute` / `.open` 按方法名匹配，无类型信息，同名方法（如 `ThreadPoolExecutor.execute`）可能误报。
+- 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill。

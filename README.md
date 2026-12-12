@@ -12,7 +12,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | --- | --- | --- |
 | M0 | 仓库骨架、CLI、支持矩阵、CI | 已完成 |
 | M1 | `ast` 索引 + 函数内 CFG | 已完成 |
-| M2 | 过程内污点传播 + sanitizer | 计划中 |
+| M2 | 过程内污点传播 + sanitizer | 已完成 |
 | M3 | 调用图 + 函数摘要（过程间） | 计划中 |
 | M4 | Flask/Django 语义 + SARIF 报告 | 计划中 |
 | M5 | 标注样例集 + 基线对比 | 计划中 |
@@ -44,19 +44,27 @@ pytaint cfg examples/vuln_flask --function ping
 pytaint cfg examples/vuln_flask --dot --out cfg.dot
 ```
 
-当前（M0）输出示例：
+当前（M2）输出示例：
 
 ```text
-PyTaint 0.0.1 — M0 骨架
+PyTaint 0.0.1 — M2 过程内污点分析
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
-函数: 2
+函数: 6
 类: 0
-识别到的路由: 1
-分析能力: 尚未接入（M1–M4），本次仅建立索引，findings 为空。
+识别到的路由: 5
+发现 4 条疑似污点路径:
+  [HIGH] SQLI(CWE-89) app.py:23 sink=cursor.execute
+      flow: app.py:20(request.args.get) -> app.py:23(execute)
+  [HIGH] CMDI(CWE-78) app.py:31 sink=os.system
+      flow: app.py:29(request.args.get) -> app.py:31(os.system)
+  [MEDIUM] PATH(CWE-22) app.py:39 sink=open
+      flow: app.py:37(request.args.get) -> app.py:39(open)
+  [HIGH] XSS(CWE-1336) app.py:47 sink=render_template_string
+      flow: app.py:45(request.args.get) -> app.py:47(render_template_string)
 ```
 
-退出码：扫描成功为 0；路径不存在为 2。接入分析后，命中高危告警将返回 1，可用 `--exit-zero` 关闭（M2 起）。
+退出码：扫描成功且无高危发现为 0；存在高危污点路径返回 1（CI 门禁），`--exit-zero` 可关闭；路径不存在为 2。
 
 ## 支持矩阵
 
@@ -108,13 +116,14 @@ pytaint scan examples/vuln_flask --format json
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M1）
+## 局限（M2）
 
-- CFG 为语句级基本块：`with` / `match` / 嵌套函数与类定义按普通语句处理，不展开内部结构；`and`/`or` 短路不拆分节点（口径见 `docs/supported.md` 第 7 节）。
-- `try` 的异常边以块为粒度；`break`/`return` 与 `finally` 的交互按顺序路径近似。
-- 路由识别仅覆盖 `@app.route` / `@app.get` 等 Flask 装饰器形式；Django `urlpatterns` 在 M4 补。
-- 嵌套函数、动态导入、`*args/**kwargs` 的解析尚未完整处理。
-- 污点分析尚未接入：`scan` 的 `findings` 恒为空，M2 起填充。
+- 过程间不传播：污点在函数边界丢失，M3 引入函数摘要与调用图。
+- `from os import system` 等 import 别名、`conn.cursor().execute` 链式调用不解析。
+- 任意调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，无类型信息，同名方法可能误报。
+- 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill。
+- 完整逐跳路径与路径可行性判定分别在 M3 / M4。
+- CFG 层的近似口径见 `docs/supported.md` 第 7 节（`with`/`match`/异常边粒度等）。
 
 ## License
 

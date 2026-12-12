@@ -6,6 +6,30 @@
 
 ## [Unreleased]
 
+### M2 — 过程内污点分析（2026-12-12）
+
+#### Added
+
+- 污点抽象格 `pytaint/analysis/lattice.py`：`TaintLabel(site, kind)` + 标签集合幂集格。
+- 过程内污点分析引擎 `pytaint/analysis/intra.py`：在 M1 CFG 上做前向 may 分析，worklist 求不动点；支持拼接/%/f-string/容器传播、循环回边传播、净化 kill、属性/下标写入的基础变量保守合并。
+- 内置规则表 `pytaint/models/builtin.py`：Flask source 7 类、sink 12 类（含敏感参数位置声明）、sanitizer 8 类；`execute` 按方法名匹配（任意接收者），`os.system` 等按限定名匹配。
+- `pytaint scan` 输出污点发现（text/json），含 source 位置、sink 位置与 flow 摘要；命中高危发现时退出码为 1，新增 `--exit-zero` 宽容模式。
+- 测试新增 13 个用例（污点传播/净化/负例/去重/示例项目端到端 + CLI 退出码），合计 33 个全部通过。
+
+#### Changed
+
+- `scan` 的 JSON 输出新增 `stats.findings`，`analysis.enabled` 变为 `true`（破坏性：依赖旧空 `findings` 的脚本需更新）。
+- CI 冒烟改为断言示例项目恰好 4 条发现（SQLI/CMDI/PATH/XSS）且 `--exit-zero` 下退出码为 0。
+
+#### Fixed
+
+- sink 匹配由“接收者名后缀”改为“方法名末段 + 限定名”两级语义：修复 `cur.execute`（接收者不叫 cursor）漏报。
+
+#### Notes
+
+- 示例项目 `examples/vuln_flask` 的预期结果：4 条发现（行 23/31/39/47），参数化查询的 `/safe` 不产生告警。
+- 已声明近似：过程间不传播（M3）、import 别名与链式调用不解析、任意调用返回值保守携带实参污点、`.execute/.open` 方法名匹配可能误报（详见 docs/supported.md 第 7 节）。
+
 ### M1 — 函数级 CFG（2026-12-12）
 
 #### Added

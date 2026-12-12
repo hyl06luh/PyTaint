@@ -80,3 +80,42 @@
 - 语句级 def/use 提取（赋值目标、调用实参、f-string/拼接/容器）。
 - source/sink/sanitizer 先以最小硬编码集合接入（规则加载器仍留 M4）。
 - `findings` 开始填充；命中高危 sink 时 CLI 退出码置 1，提供 `--exit-zero`。
+
+## M2 — 过程内污点分析（2026-12-12）
+
+### 目标与结果
+
+在 M1 CFG 上实现前向 may 污点分析，`pytaint scan` 输出真实漏洞发现。结果：示例项目恰好报出 4 条路径（SQLI/CMDI/PATH/XSS，行 23/31/39/47），参数化查询负例 `/safe` 不报；33 个测试全部通过。
+
+### 决策记录
+
+1. **变量级事实 + 属性/下标写入合并到基础变量，不做字段敏感。**
+   理由：MVP 先保证 sound 方向（写字段即认为容器被污染不会漏报），字段级访问路径是精度优化，推迟到 M3/M4；近似已写入 supported.md 第 7 节。
+2. **sink 声明敏感参数位置，而不是给参数化查询写专门规则。**
+   `execute` 只检查第 0 个参数（SQL 字符串本身），参数里的污点不算数——负例 `/safe` 因此天然通过，不需要“参数化查询识别”这类容易漏的启发式。
+3. **净化函数调用是格上的 kill。**
+   `int()`/`escape()` 等的返回值直接置为干净集合；这是讲义意义上的强更新。
+4. **任意调用的返回值保守携带“接收者 + 实参”污点。**
+   `len(x)` 也会污染——以可控误报换不漏报，误报来源在 supported.md 明示；M3 用函数摘要精确化。
+5. **sink 匹配采用两级语义（修订首版设计）。**
+   首版按“接收者名后缀”匹配 `cursor.execute`，导致 `cur.execute` 漏报（测试先行暴露）。改为：限定名模式（`os.system`）走限定匹配，方法名模式（`execute`/`open`）匹配调用名末段。代价是无类型信息下的潜在误报（如 `ThreadPoolExecutor.execute`），已声明。
+6. **`Finding.sink` 记录实际调用的点分名而非规则模式。**
+   报告里 `cur.execute` 比模式名 `execute` 更有诊断价值；规则身份用 `vuln_type + CWE` 表达。
+
+### 过程中的问题
+
+- 首跑 13 个新测试失败 2 个：一是 `cur.execute` 漏报（决策 5 的来源），二是我把“跨行号的两次 sink 调用”误当成可去重项——去重键 (文件, sink 行号, sink, source) 本身是对的，修正的是测试预期。
+- 期间自查 M0/M1 时还修复了异常边区域划分的两个真 bug（exit 块被划入 try 体区域、orelse 误入异常区域），见 `207c6a2`。
+
+### 验证数据
+
+- `python -m pytest`：33 passed（M0 8 + M1 15 + M2 13，含 3 个 M1 自查新增不变式测试）。
+- `pytaint scan examples/vuln_flask --exit-zero`：4 条发现，`[HIGH] SQLI app.py:23`、`[HIGH] CMDI app.py:31`、`[MEDIUM] PATH app.py:39`、`[HIGH] XSS app.py:47`，flow 均为 source→sink 两跳；`/safe` 无告警。
+- 退出码：带高危发现默认返回 1；`--exit-zero` 返回 0（测试覆盖）。
+- CI 冒烟已同步为断言 4 条发现。
+
+### M3 待办承接
+
+- 调用图 + 函数摘要（`analysis/summary.py`）：参数→返回/参数→sink 传播，解决 `get_db().cursor()` 链式调用与跨函数污点。
+- import 别名解析（模块级 Import/ImportFrom 追踪），减少 `from os import system` 的漏报。
+- 字段敏感访问路径与更精确的传播边记录，为完整 hop 链做准备。
