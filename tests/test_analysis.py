@@ -117,6 +117,21 @@ class IntraproceduralTaintTest(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].vuln_type, "CMDI")
 
+    def test_async_for_propagates_taint(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            async def drain(stream):
+                async for chunk in stream:
+                    data = request.args.get("d") + chunk
+                os.system(data)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
     def test_findings_deduplicate_per_sink_site_and_source(self):
         findings = analyze_source(
             """

@@ -161,6 +161,22 @@ class TryCfgTest(unittest.TestCase):
         finally_block = next(b.id for b in cfg.blocks if b.label.startswith("finally@"))
         self.assertTrue(cfg.successors(finally_block))
 
+    def test_async_for_builds_loop_structure(self):
+        cfg = build_from_source(
+            """
+            async def f(stream):
+                async for chunk in stream:
+                    if chunk:
+                        break
+                return 1
+            """
+        )["f"]
+
+        header = next(b.id for b in cfg.blocks if b.label.startswith("for@"))
+        self.assertTrue(cfg.predecessors(header, "back"))
+        self.assertIn("break", cfg.edge_kinds())
+        self.assertEqual(cfg.unreachable, set())
+
     def test_unreachable_code_after_return(self):
         cfg = build_from_source(
             """

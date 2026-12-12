@@ -186,7 +186,7 @@ class _CFGBuilder:
     ) -> list[tuple[int, str]]:
         if isinstance(stmt, ast.If):
             return self._build_if(stmt, frontier, loop)
-        if isinstance(stmt, (ast.While, ast.For)):
+        if isinstance(stmt, (ast.While, ast.For, ast.AsyncFor)):
             return self._build_loop(stmt, frontier, loop)
         if isinstance(stmt, ast.Try):
             return self._build_try(stmt, frontier, loop)
@@ -260,7 +260,7 @@ class _CFGBuilder:
 
     def _build_loop(
         self,
-        stmt: ast.While | ast.For,
+        stmt: ast.While | ast.For | ast.AsyncFor,
         frontier: list[tuple[int, str]],
         loop: _LoopCtx | None,
     ) -> list[tuple[int, str]]:

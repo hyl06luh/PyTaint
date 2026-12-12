@@ -295,12 +295,12 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
     elif isinstance(stmt, ast.Assert):
         _expr_taint(stmt.test, state, ctx, stmt.lineno)
         _expr_taint(stmt.msg, state, ctx, stmt.lineno)
-    elif isinstance(stmt, ast.For):
+    elif isinstance(stmt, (ast.For, ast.AsyncFor)):
         taint = _expr_taint(stmt.iter, state, ctx, stmt.lineno)
         _assign_target(stmt.target, taint, state, ctx, stmt.lineno)
     elif isinstance(stmt, (ast.While, ast.If)):
         _expr_taint(stmt.test, state, ctx, stmt.lineno)
-    elif isinstance(stmt, ast.With):
+    elif isinstance(stmt, (ast.With, ast.AsyncWith)):
         for item in stmt.items:
             taint = _expr_taint(item.context_expr, state, ctx, stmt.lineno)
             if item.optional_vars is not None:
