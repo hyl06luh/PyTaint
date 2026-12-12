@@ -144,6 +144,19 @@ def _base_name(node: ast.AST) -> str | None:
     return None
 
 
+def _is_direct_callable(node: ast.AST) -> bool:
+    """只有“直接可调用形式”才按项目内函数解析。
+
+    ``f()`` / ``module.f()`` / ``self.f()`` 走摘要；``open(p).read()`` 这类
+    在表达式结果上取方法的形式不解析（接收者可能是任意对象）。
+    """
+    if isinstance(node, ast.Name):
+        return True
+    if isinstance(node, ast.Attribute):
+        return isinstance(node.value, ast.Name)
+    return False
+
+
 def _label(ctx: _Context, lineno: int, kind: str) -> TaintLabel:
     return TaintLabel(site=ctx.site(lineno), kind=kind)
 
@@ -251,8 +264,9 @@ def _call_taint(call: ast.Call, state: _State, ctx: _Context, lineno: int) -> Ta
     # 链式调用（点分名缺失）退化为属性名末段匹配
     _check_sink(call, dotted, leaf, state, ctx, lineno)
 
-    # 项目内函数：按摘要做过程间传播
-    if leaf and leaf in ctx.internal:
+    # 项目内函数：按摘要做过程间传播（仅直接可调用形式，避免 .read() 之类
+    # 与同名用户函数碰撞后吞掉接收者求值）
+    if leaf and leaf in ctx.internal and _is_direct_callable(call.func):
         return _internal_call_result(call, leaf, state=state, ctx=ctx, lineno=lineno)
 
     result: TaintSet = EMPTY_TAINT
@@ -276,6 +290,9 @@ def _internal_call_result(
 ) -> TaintSet:
     """用 callee 摘要处理对项目内函数的调用（上下文不敏感）。"""
     arg_taints = [_expr_taint(arg, state, ctx, lineno) for arg in call.args]
+    # 接收者仍需先求值：其中的嵌套调用（如 open(p).method()）不能漏检
+    if isinstance(call.func, ast.Attribute):
+        _expr_taint(call.func.value, state, ctx, lineno)
     # 关键字实参：先求值（其中的 sink 与赋值副作用不能漏），
     # 再按形参名映射到位置参数下标（需要摘要的 param_names）
     kw_taints: list[tuple[str | None, TaintSet]] = []
@@ -586,38 +603,44 @@ def analyze_project(
     index,
     cfgs: list[FunctionCFG] | None = None,
     ruleset: RuleSet | None = None,
+    interprocedural: bool = True,
 ) -> list[Finding]:
-    """整项目分析：先迭代求摘要不动点，再做一次收集 findings 的最终遍。"""
+    """整项目分析：先迭代求摘要不动点，再做一次收集 findings 的最终遍。
+
+    ``interprocedural=False`` 用于消融实验：不建调用索引、不传播摘要，
+    项目内调用退化为“接收者 + 实参”的保守规则。
+    """
     if cfgs is None:
         from pytaint.frontend.cfg import build_cfgs
 
         cfgs = build_cfgs(index)
 
-    internal = build_internal_index(cfgs)
+    internal = build_internal_index(cfgs) if interprocedural else {}
     alias_by_file = {
         str(module.path): dict(module.imports)
         for module in index.modules
     }
 
     summaries: dict[str, FuncSummary] = {}
-    max_iterations = max(3, len(cfgs) + 1)
-    for _ in range(max_iterations):
-        changed = False
-        for cfg in cfgs:
-            aliases = alias_by_file.get(cfg.function.file, {})
-            summary, _ = analyze_function(
-                cfg,
-                aliases=aliases,
-                internal=internal,
-                summaries=summaries,
-                ruleset=ruleset,
-                collect=False,
-            )
-            if summary != summaries.get(cfg.function.qualname):
-                summaries[cfg.function.qualname] = summary
-                changed = True
-        if not changed:
-            break
+    if interprocedural:
+        max_iterations = max(3, len(cfgs) + 1)
+        for _ in range(max_iterations):
+            changed = False
+            for cfg in cfgs:
+                aliases = alias_by_file.get(cfg.function.file, {})
+                summary, _ = analyze_function(
+                    cfg,
+                    aliases=aliases,
+                    internal=internal,
+                    summaries=summaries,
+                    ruleset=ruleset,
+                    collect=False,
+                )
+                if summary != summaries.get(cfg.function.qualname):
+                    summaries[cfg.function.qualname] = summary
+                    changed = True
+            if not changed:
+                break
 
     seen: set = set()
     findings: list[Finding] = []

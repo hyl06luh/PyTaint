@@ -273,6 +273,22 @@ class InterproceduralTest(unittest.TestCase):
         # 参数在 callee 内被净化：摘要不得记录 param -> sink
         self.assertEqual(findings, [])
 
+    def test_method_call_name_does_not_shadow_internal_function(self):
+        findings = analyze_source(
+            """
+            from flask import request
+
+            def read(path):
+                return open(path).read()
+
+            def h():
+                return read(request.args.get("p"))
+            """
+        )
+        # open(path).read() 的 .read() 不能把接收者 open(path) 吞掉
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "PATH")
+
     def test_kwarg_expression_sink_is_still_checked(self):
         findings = analyze_source(
             """
