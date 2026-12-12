@@ -43,10 +43,10 @@ python benchmarks/evaluate.py --ablation --baselines
 | 配置 | TP | FP | FN | Precision | Recall |
 | --- | --- | --- | --- | --- | --- |
 | full | 28 | 0 | 0 | 1.000 | 1.000 |
-| no-sanitizer | 27 | 5 | 1 | 0.844 | 0.964 |
+| no-sanitizer | 28 | 5 | 0 | 0.849 | 1.000 |
 | no-interprocedural | 20 | 0 | 8 | 1.000 | 0.714 |
 
-解读：去掉净化规则后 5 个负例变成误报（`int/escape/shlex.quote/basename` 与 callee 内净化）；去掉过程间摘要后 8 个跨函数正例漏报（含返回值传播与参数直达 sink），说明 M3 的摘要对召回有实质贡献。
+解读：去掉净化规则后 5 个负例变成误报（`int/escape/shlex.quote/basename` 与 callee 内净化），正例召回不变——净化规则只影响误报；去掉过程间摘要后 8 个跨函数正例漏报（含返回值传播与参数直达 sink），说明 M3 的摘要对召回有实质贡献。
 
 ### 3.3 基线对比（case 级）
 

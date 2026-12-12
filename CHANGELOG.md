@@ -22,7 +22,7 @@
 
 #### Notes
 
-- 评测结果：PyTaint 28/28 TP、0 FP（precision/recall/F1 = 1.000）；消融显示去净化 5 个误报、去过程间 8 个漏报；Bandit case 级 0.778/0.750。
+- 评测结果：PyTaint 28/28 TP、0 FP（precision/recall/F1 = 1.000）；消融显示去净化 5 个误报（召回不变）、去过程间 8 个漏报；Bandit case 级 0.778/0.750。
 - Semgrep 本机未安装，适配器保留；Pysa 未纳入（环境成本高，文档已声明）。
 - 数据集为自建样例，结论的外推受 `docs/evaluation.md` 第 4 节威胁限制。
 

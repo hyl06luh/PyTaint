@@ -220,7 +220,7 @@
 ### 验证数据
 
 - `python -m pytest`：68 passed（M0–M4 61 + M5 7）。
-- `python benchmarks/evaluate.py --ablation --baselines`：full 28/0/0（P/R/F1=1.000，0.06s）；no_sanitizer 27/5/1（0.844/0.964）；no_interprocedural 20/0/8（1.000/0.714）；Bandit case 级 21/6/7（0.778/0.750）。
+- `python benchmarks/evaluate.py --ablation --baselines`：full 28/0/0（P/R/F1=1.000，0.06s）；no_sanitizer 28/5/0（0.849/1.000）；no_interprocedural 20/0/8（1.000/0.714）；Bandit case 级 21/6/7（0.778/0.750）。
 - `benchmarks/results/summary.{json,md}` 由评测器生成，CI 以 `--min-recall 0.95` 作为门禁。
 
 ### M6 待办承接
