@@ -86,9 +86,13 @@ def main(argv: list[str] | None = None) -> int:
     index = scan_path(target)
 
     if args.command == "scan":
-        ruleset = (
-            load_ruleset(args.rules, base=default_ruleset()) if args.rules else None
-        )
+        try:
+            ruleset = (
+                load_ruleset(args.rules, base=default_ruleset()) if args.rules else None
+            )
+        except (ValueError, OSError) as exc:
+            print(f"错误：规则加载失败：{exc}", file=sys.stderr)
+            return 2
         findings = analyze_project(index, build_cfgs(index), ruleset=ruleset)
         if args.format == "sarif":
             print(render_sarif(findings))

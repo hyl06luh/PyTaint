@@ -92,6 +92,15 @@ class CliTest(unittest.TestCase):
         )
         self.assertTrue(all(r["locations"] for r in results))
 
+    def test_invalid_rules_file_returns_2_without_traceback(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, out, err = run_cli(
+            ["scan", str(examples), "--rules", "missing_rules.yaml", "--exit-zero"]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("规则加载失败", err)
+        self.assertNotIn("Traceback", err)
+
 
 class CfgCliTest(unittest.TestCase):
     def test_cfg_json_lists_example_functions(self):
