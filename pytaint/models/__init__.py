@@ -1,3 +1,5 @@
-"""Web 语义层：Flask / Django 的 source、sink、sanitizer 规则（M4 启用）。"""
+"""Web 语义层：YAML 规则加载（M4）。"""
 
-__all__: list[str] = []
+from pytaint.models.rules import RuleSet, SinkSpec, default_ruleset, load_ruleset
+
+__all__ = ["RuleSet", "SinkSpec", "default_ruleset", "load_ruleset"]

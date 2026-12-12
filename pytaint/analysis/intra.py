@@ -39,7 +39,7 @@ from pytaint.analysis.summary import (
     merge_summaries,
 )
 from pytaint.frontend.cfg import FunctionCFG
-from pytaint.models import builtin
+from pytaint.models.rules import RuleSet, default_ruleset
 
 __all__ = ["Finding", "analyze_function", "analyze_project"]
 
@@ -97,6 +97,7 @@ class _Context:
     aliases: dict[str, str]
     internal: dict[str, list[FunctionCFG]]
     summaries: dict[str, FuncSummary]
+    rules: RuleSet
     collect: bool
     seen: set
     findings: list[Finding] = field(default_factory=list)
@@ -193,7 +194,7 @@ def _expr_taint(
         result: TaintSet = EMPTY_TAINT
         orig = _dotted(expr)
         resolved = _resolve(orig, ctx.aliases)
-        if resolved and builtin.is_source_attr(resolved):
+        if resolved and ctx.rules.is_source_attr(resolved):
             # 标签 kind 保留用户书写形式（显示友好），匹配用解析后的名字
             result |= {_label(ctx, lineno, orig or resolved)}
         if expr.value is not None:
@@ -232,9 +233,9 @@ def _call_taint(call: ast.Call, state: _State, ctx: _Context, lineno: int) -> Ta
         call.func.attr if isinstance(call.func, ast.Attribute) else None
     )
 
-    if dotted and builtin.is_sanitizer_call(dotted):
+    if dotted and ctx.rules.is_sanitizer_call(dotted):
         return EMPTY_TAINT  # kill
-    if dotted and builtin.is_source_call(dotted):
+    if dotted and ctx.rules.is_source_call(dotted):
         return {_label(ctx, lineno, orig or dotted)}
 
     # sink 检查对任何位置出现的调用生效（含嵌套在表达式里的调用）；
@@ -339,7 +340,7 @@ def _check_sink(
     for candidate in (dotted, leaf):
         if not candidate:
             continue
-        info = builtin.sink_info(candidate)
+        info = ctx.rules.sink_info(candidate)
         if info is not None:
             # sink 名优先用解析后的完整点分名（如 from os import system as cmd
             # 的调用应报告 os.system），其次调用名末段，最后是规则模式
@@ -498,6 +499,7 @@ def analyze_function(
     aliases: dict[str, str] | None = None,
     internal: dict[str, list[FunctionCFG]] | None = None,
     summaries: dict[str, FuncSummary] | None = None,
+    ruleset: RuleSet | None = None,
     collect: bool = True,
     seen: set | None = None,
 ) -> tuple[FuncSummary, list[Finding]]:
@@ -509,6 +511,7 @@ def analyze_function(
         aliases=dict(aliases or {}),
         internal=internal or {},
         summaries=summaries or {},
+        rules=ruleset or default_ruleset(),
         collect=collect,
         seen=seen if seen is not None else set(),
     )
@@ -556,6 +559,7 @@ def analyze_function(
 def analyze_project(
     index,
     cfgs: list[FunctionCFG] | None = None,
+    ruleset: RuleSet | None = None,
 ) -> list[Finding]:
     """整项目分析：先迭代求摘要不动点，再做一次收集 findings 的最终遍。"""
     if cfgs is None:
@@ -580,6 +584,7 @@ def analyze_project(
                 aliases=aliases,
                 internal=internal,
                 summaries=summaries,
+                ruleset=ruleset,
                 collect=False,
             )
             if summary != summaries.get(cfg.function.qualname):
@@ -597,6 +602,7 @@ def analyze_project(
             aliases=aliases,
             internal=internal,
             summaries=summaries,
+            ruleset=ruleset,
             collect=True,
             seen=seen,
         )

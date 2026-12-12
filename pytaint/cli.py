@@ -10,6 +10,7 @@ from pytaint import __version__
 from pytaint.analysis.intra import analyze_project
 from pytaint.frontend.cfg import build_cfgs
 from pytaint.frontend.parser import scan_path
+from pytaint.models.rules import default_ruleset, load_ruleset
 from pytaint.report.render import render_cfg_dot, render_cfgs, render_scan
 
 
@@ -33,6 +34,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--exit-zero",
         action="store_true",
         help="即使发现高危污点路径也让退出码为 0（CI 宽容模式）",
+    )
+    scan.add_argument(
+        "--rules",
+        action="append",
+        metavar="FILE",
+        help="追加/覆盖 YAML 规则文件（可重复；默认使用随包规则）",
     )
 
     cfg = subparsers.add_parser("cfg", help="构建函数级控制流图（M1）")
@@ -78,7 +85,10 @@ def main(argv: list[str] | None = None) -> int:
     index = scan_path(target)
 
     if args.command == "scan":
-        findings = analyze_project(index, build_cfgs(index))
+        ruleset = (
+            load_ruleset(args.rules, base=default_ruleset()) if args.rules else None
+        )
+        findings = analyze_project(index, build_cfgs(index), ruleset=ruleset)
         print(render_scan(index, findings, args.format))
         for path, message in index.errors:
             print(f"警告：解析失败 {path}: {message}", file=sys.stderr)

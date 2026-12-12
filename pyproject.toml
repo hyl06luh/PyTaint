@@ -9,6 +9,7 @@ description = "PyTaint: a static taint analyzer for Python web applications (Fla
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
+dependencies = ["PyYAML>=6.0"]
 authors = [{ name = "PyTaint contributors" }]
 keywords = ["static-analysis", "taint-analysis", "python", "flask", "django", "security"]
 classifiers = [
@@ -31,6 +32,9 @@ pytaint = "pytaint.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["pytaint*"]
+
+[tool.setuptools.package-data]
+pytaint = ["data/rules/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,6 +1,4 @@
-# Django 语义规则（设计占位，M4 启用）
-# 加载器尚未实现，本文件当前不参与分析。
-
+version: 1
 framework: django
 
 sources:
@@ -15,14 +13,15 @@ sources:
 
 sinks:
   - match: call
-    name: cursor.execute
+    name: execute
     severity: high
     cwe: CWE-89
+    positions: [0]
   - match: call
-    name: connection.cursor
-    severity: low
+    name: executemany
+    severity: high
     cwe: CWE-89
-    note: 仅当游标结果被拼接进 SQL 时才构成漏洞，M4 做上下文判断
+    positions: [0]
   - match: call
     name: os.system
     severity: high
@@ -35,6 +34,12 @@ sinks:
     name: open
     severity: medium
     cwe: CWE-22
+    positions: [0]
+  - match: call
+    name: mark_safe
+    severity: high
+    cwe: CWE-79
+    positions: [0]
 
 sanitizers:
   - match: call
