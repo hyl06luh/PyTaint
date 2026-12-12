@@ -249,7 +249,7 @@ def scan_path(root: Path | str) -> ProjectIndex:
 
     for path in py_files:
         try:
-            source = path.read_text(encoding="utf-8")
+            source = _read_source(path)
             tree = ast.parse(source, filename=str(path))
         except (SyntaxError, UnicodeDecodeError, OSError) as exc:
             index.errors.append((path, str(exc)))
@@ -261,3 +261,17 @@ def scan_path(root: Path | str) -> ProjectIndex:
         index.modules.append(module)
 
     return index
+
+
+def _read_source(path: Path) -> str:
+    """读取源码：容忍 UTF-8 BOM，并回退到 GBK（中文 Windows 旧文件）。
+
+    两种编码都失败时抛出 ``UnicodeDecodeError``，由调用方记录为解析错误。
+    """
+    raw = path.read_bytes()
+    for encoding in ("utf-8-sig", "gbk"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise UnicodeDecodeError("utf-8-sig", raw, 0, len(raw), "无法解码源码")

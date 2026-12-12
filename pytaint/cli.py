@@ -113,7 +113,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.dot:
         dot = render_cfg_dot(cfgs)
         if args.out:
-            Path(args.out).write_text(dot, encoding="utf-8")
+            try:
+                Path(args.out).write_text(dot, encoding="utf-8")
+            except OSError as exc:
+                print(f"错误：无法写入 {args.out}: {exc}", file=sys.stderr)
+                return 2
             print(f"已写入 {args.out}")
         else:
             print(dot, end="")

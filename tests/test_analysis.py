@@ -385,6 +385,31 @@ class InterproceduralTest(unittest.TestCase):
         self.assertIn(f"m.py:{a_line}", finding.flow)
         self.assertIn(f"m.py:{b_line}", finding.flow)
 
+    def test_hop_chain_is_capped_at_eight_sites(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                v0 = request.args.get("c")
+                v1 = v0
+                v2 = v1
+                v3 = v2
+                v4 = v3
+                v5 = v4
+                v6 = v5
+                v7 = v6
+                v8 = v7
+                v9 = v8
+                os.system(v9)
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        hops = findings[0].hops
+        self.assertLessEqual(len(hops), 8)
+        self.assertEqual(hops[0], f"m.py:{source_line_of(source, 'v0 = request.args.get')}")
+        self.assertEqual(hops[-1], f"m.py:{source_line_of(source, 'os.system(v9)')}")
+
 
 if __name__ == "__main__":
     unittest.main()

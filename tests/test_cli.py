@@ -134,6 +134,20 @@ class CfgCliTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("找不到函数", err)
 
+    def test_cfg_out_into_missing_directory_returns_2(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "vuln_flask"
+        code, _, err = run_cli(
+            [
+                "cfg",
+                str(examples),
+                "--dot",
+                "--out",
+                "definitely_missing_dir/cfg.dot",
+            ]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("无法写入", err)
+
 
 if __name__ == "__main__":
     unittest.main()

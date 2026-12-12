@@ -50,6 +50,12 @@ _PARAM_PREFIX = "param#"
 _MAX_HOPS = 8
 
 
+def _clip_middles(middles: list[str], reserved: int) -> list[str]:
+    """保留最近的中间跳点，使 ``source + middles + reserved`` ≤ 8 跳。"""
+    budget = max(0, _MAX_HOPS - 1 - reserved)
+    return middles[-budget:] if budget else []
+
+
 @dataclass(frozen=True)
 class Finding:
     file: str
@@ -339,6 +345,7 @@ def _internal_call_result(
             source = min(concrete, key=lambda item: (item.site, item.kind))
             source_chain = state.paths.get(source, (source.site,))
             middles = [hop for hop in source_chain if hop != source.site]
+            middles = _clip_middles(middles, reserved=2)  # source + middles + caller + sink
             for site in sites:
                 key = (site.file, site.line, site.sink, source.site, caller_site)
                 if key in ctx.seen:
@@ -428,6 +435,7 @@ def _check_sink(
     label = min(concrete, key=lambda item: (item.site, item.kind))
     chain = state.paths.get(label, (label.site,))
     middles = [hop for hop in chain if hop != label.site]
+    middles = _clip_middles(middles, reserved=1)  # source + middles + sink
     flow = f"{label.site}({label.kind})"
     for hop in middles:
         flow += f" -> {hop}"

@@ -59,6 +59,22 @@ def health():
             self.assertEqual(index.file_count, 0)
             self.assertEqual(len(index.errors), 1)
 
+    def test_utf8_bom_file_is_parsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "app.py").write_text(SAMPLE, encoding="utf-8-sig")
+            index = scan_path(tmp)
+            self.assertEqual(index.file_count, 1)
+            self.assertEqual(index.errors, [])
+            self.assertEqual(index.function_count, 2)
+
+    def test_gbk_file_falls_back(self):
+        source = 'def f():\n    # 中文注释\n    return 1\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "app.py").write_text(source, encoding="gbk")
+            index = scan_path(tmp)
+            self.assertEqual(index.file_count, 1)
+            self.assertEqual(index.errors, [])
+
     def test_single_file_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "app.py")
