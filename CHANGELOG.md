@@ -4,6 +4,17 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.1.1] - 2026-12-12
+
+补丁发布：严格复检后的健壮性修复。
+
+### Fixed
+
+- 源码读取兼容 UTF-8 BOM 与 GBK 回退（此前含 BOM 的文件被记为解析失败并整体跳过）。
+- hop 链真正封顶 8 个位点（原实现为中间链 8 + sink = 9，超出文档声明）。
+- `cfg --dot --out` 指向不存在目录时返回错误码 2，而不是抛出 traceback。
+- 新增回归测试：BOM/GBK 源码、hop 上限、`--out` 错误路径，合计 74 个测试全部通过。
+
 ## [0.1.0] - 2026-12-12
 
 首个公开发布版本：M0–M6 的全部功能、工程化与评测材料。

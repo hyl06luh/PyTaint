@@ -273,3 +273,15 @@
 - 首次 push 后确认 CI 在 3.10/3.11/3.12 全绿（本机无法替代远端运行）；
 - 按 `docs/demo.md` 录制 3–5 分钟 demo 并放入 README；
 - 可选：安装 Semgrep 后重跑 `--baselines`；选一个真实小型 Flask 项目做泛化验证并记录到 evaluation.md。
+
+## 发布后严格复检（0.1.1，2026-12-12）
+
+对 M0–M6 全部代码做逐行重读 + 17 项构造性对抗检查（递归/互递归、tuple 解包、海象、推导式、方法 self、别名链、try/finally 净化、条件净化、BOM、空目录、语法错误、SARIF 空结果、medium 退出码、hop 上限、sink kwargs 语义、CLI 错误路径），15 项首轮通过、2 项失败，修复后 17/17 通过。
+
+修复：
+
+- **BOM 源码被跳过**：`read_text(encoding="utf-8")` 保留 BOM 导致 `ast.parse` 失败，整文件被记为解析错误；改为先 `utf-8-sig`、再 GBK 回退（`_read_source`），BOM/GBK 均有回归测试。
+- **hop 链超限**：中间链封顶 8 后还要追加 sink，实际报告 9 个位点；改为按“source + 中间 + 预留位（sink/调用点）”预算裁剪中间跳点，保证 `hops` ≤ 8。
+- **`cfg --out` 目录不存在**：原先抛 traceback；改为 stderr 报错 + 退出码 2，测试固化。
+
+验证：74 passed、pyflakes 0 告警、评测 P/R=1.0、wheel 0.1.1 元数据与包数据正确。语义化版本处理：修复改变已发布行为，记为 `0.1.1` 补丁而非移动 `v0.1.0` 标签。

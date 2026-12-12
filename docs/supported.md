@@ -8,6 +8,7 @@
 | 项 | 状态 | 里程碑 | 说明 |
 | --- | --- | --- | --- |
 | Python 3.10+ 语法解析 | 支持 | M0 | 基于标准库 `ast` |
+| 源码编码 | 支持 | M6 | UTF-8（含 BOM）；解码失败回退 GBK，仍失败记为解析错误 |
 | 函数级 CFG 构建 | 支持 | M1 | 语句级基本块 + 虚拟出口块；`pytaint cfg --dot` 导出 Graphviz |
 | Flask 装饰器路由 | 支持（仅识别） | M0 | `@app.route`、`@app.get/post/put/delete/patch` |
 | Flask 请求对象污点建模 | 计划中 | M4 | `request.args/form/json/cookies/headers/files` |

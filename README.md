@@ -57,7 +57,7 @@ python benchmarks/evaluate.py --ablation --baselines
 当前（M2）输出示例：
 
 ```text
-PyTaint 0.1.0 — Python Web 污点分析器
+PyTaint 0.1.1 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
