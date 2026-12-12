@@ -30,6 +30,9 @@ SKIP_DIRS = {
 # Flask 2.x 支持 @app.get/@app.post 等快捷装饰器
 ROUTE_METHODS = {"route", "get", "post", "put", "delete", "patch"}
 
+# Django 路由：urlpatterns 中的 path()/re_path()/url() 调用
+DJANGO_ROUTE_FUNCS = {"path", "re_path", "url"}
+
 
 @dataclass(frozen=True)
 class FunctionInfo:
@@ -164,6 +167,7 @@ def _collect_imports(tree: ast.Module, module: ModuleInfo) -> None:
 
 def _index_module(tree: ast.Module, module: ModuleInfo) -> None:
     _collect_imports(tree, module)
+    _collect_django_routes(tree, module)
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             module.functions.append(_function_info(node, node.name, str(module.path)))
@@ -177,6 +181,45 @@ def _index_module(tree: ast.Module, module: ModuleInfo) -> None:
                         _function_info(item, qualname, str(module.path))
                     )
                     _collect_routes(item, qualname, module)
+
+
+def _collect_django_routes(tree: ast.Module, module: ModuleInfo) -> None:
+    """解析模块级 ``urlpatterns = [path("x/", view), ...]``。"""
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        targets = [target.id for target in node.targets if isinstance(target, ast.Name)]
+        if "urlpatterns" not in targets:
+            continue
+        if not isinstance(node.value, (ast.List, ast.Tuple)):
+            continue
+        for element in node.value.elts:
+            if not isinstance(element, ast.Call):
+                continue
+            func = element.func
+            if isinstance(func, ast.Name):
+                name = func.id
+            elif isinstance(func, ast.Attribute):
+                name = func.attr
+            else:
+                continue
+            if name not in DJANGO_ROUTE_FUNCS:
+                continue
+            view = "<unknown>"
+            if len(element.args) >= 2:
+                try:
+                    view = ast.unparse(element.args[1])
+                except Exception:
+                    view = "<unknown>"
+            module.routes.append(
+                RouteInfo(
+                    path=_route_path(element),
+                    view=view,
+                    lineno=getattr(element, "lineno", 0),
+                    file=str(module.path),
+                    framework="django",
+                )
+            )
 
 
 def scan_path(root: Path | str) -> ProjectIndex:
