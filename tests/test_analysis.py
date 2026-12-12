@@ -256,6 +256,39 @@ class InterproceduralTest(unittest.TestCase):
         self.assertIn("(run)", finding.flow)
         self.assertIn("(os.system)", finding.flow)
 
+    def test_callee_sanitizes_parameter_without_false_positive(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import escape, request
+
+            def run(cmd):
+                cmd = escape(cmd)
+                os.system(cmd)
+
+            def handle():
+                run(request.args.get("c"))
+            """
+        )
+        # 参数在 callee 内被净化：摘要不得记录 param -> sink
+        self.assertEqual(findings, [])
+
+    def test_kwarg_expression_sink_is_still_checked(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def run(cmd=None):
+                return cmd
+
+            def handle():
+                run(cmd=os.system(request.args.get("c")))
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
     def test_transitive_two_hop_summary(self):
         source = """
             import os

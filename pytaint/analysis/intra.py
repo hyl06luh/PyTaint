@@ -266,6 +266,9 @@ def _internal_call_result(
 ) -> TaintSet:
     """用 callee 摘要处理对项目内函数的调用（上下文不敏感）。"""
     arg_taints = [_expr_taint(arg, state, ctx, lineno) for arg in call.args]
+    # 关键字实参表达式仍需求值：其中的 sink 调用与赋值副作用不能漏
+    for keyword in call.keywords:
+        _expr_taint(keyword.value, state, ctx, lineno)
 
     candidates = ctx.internal.get(leaf, [])
     summary = merge_summaries(
@@ -516,7 +519,11 @@ def analyze_function(
     queue: deque[int] = deque([cfg.entry])
     while queue:
         block_id = queue.popleft()
-        state = seed.copy()
+        state = _State()
+        if block_id == cfg.entry:
+            # 参数符号标签只播种在入口块：每个块都播种会让函数内对参数的
+            # 净化（强更新）失效，导致 callee 摘要被污染、调用方误报
+            state.merge(seed)
         for pred in cfg.predecessors(block_id):
             if pred in outs:
                 state.merge(outs[pred])
