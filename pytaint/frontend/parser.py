@@ -7,6 +7,7 @@ M1 将在此基础上为每个函数构建 CFG。
 """
 
 import ast
+import fnmatch
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -222,7 +223,17 @@ def _collect_django_routes(tree: ast.Module, module: ModuleInfo) -> None:
             )
 
 
-def scan_path(root: Path | str) -> ProjectIndex:
+def _is_excluded(rel_posix: str, patterns: list[str]) -> bool:
+    """相对路径是否命中排除模式（fnmatch；无斜杠的模式按任一路径段匹配）。"""
+    for pattern in patterns:
+        if fnmatch.fnmatch(rel_posix, pattern):
+            return True
+        if "/" not in pattern and pattern in rel_posix.split("/"):
+            return True
+    return False
+
+
+def scan_path(root: Path | str, exclude: list[str] | None = None) -> ProjectIndex:
     """扫描目录（或单个 .py 文件），返回项目索引。
 
     语法错误不会中断扫描，而是记录在 ``ProjectIndex.errors`` 中。
@@ -233,6 +244,11 @@ def scan_path(root: Path | str) -> ProjectIndex:
     root_path = root_path.resolve()
 
     index = ProjectIndex(root=root_path)
+    patterns = [
+        pattern.strip().strip("/")
+        for pattern in (exclude or [])
+        if pattern and pattern.strip()
+    ]
     if root_path.is_file():
         if root_path.suffix != ".py":
             return index
@@ -240,12 +256,24 @@ def scan_path(root: Path | str) -> ProjectIndex:
     else:
         py_files = []
         for dirpath, dirnames, filenames in os.walk(root_path):
-            dirnames[:] = sorted(
-                d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
-            )
+            current = Path(dirpath)
+            kept_dirs = []
+            for dirname in dirnames:
+                if dirname in SKIP_DIRS or dirname.startswith("."):
+                    continue
+                rel_dir = (current / dirname).relative_to(root_path).as_posix()
+                if patterns and _is_excluded(rel_dir, patterns):
+                    continue
+                kept_dirs.append(dirname)
+            dirnames[:] = sorted(kept_dirs)
             for filename in sorted(filenames):
                 if filename.endswith(".py"):
-                    py_files.append(Path(dirpath) / filename)
+                    candidate = Path(dirpath) / filename
+                    if patterns:
+                        rel_file = candidate.relative_to(root_path).as_posix()
+                        if _is_excluded(rel_file, patterns):
+                            continue
+                    py_files.append(candidate)
 
     for path in py_files:
         try:
