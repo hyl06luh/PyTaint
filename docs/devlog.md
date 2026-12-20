@@ -424,3 +424,11 @@
 
 - 可选：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
 - 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值。
+
+## 提交前核验（GitHub 发布准备，2026-12-21）
+
+- 仓库：`main` 分支 138 个受控文件（+ `.gitattributes`）、12 个标签、尚未配置 remote。
+- 卫生：全仓检索本地绝对路径 / `password` / `api_key` / `secret` 无实质命中（仅测试变量名 `token`）。
+- 版本校准：`docs/demo.md` 预期输出 `0.1.0 → 0.5.0`；`docs/CONTRIBUTING.md` 发布 tag 示例同步为 `v0.5.0`；新增 `.gitattributes`（`* text=auto eol=lf`）统一行尾。
+- 验证：110 tests passed、pyflakes 0 告警、评测 P/R/F1 = 1.000、wheel `0.5.0` 含规则数据与入口点、最大受控文件 32KB。
+- 提醒：提交作者为学号邮箱（`2400013117@stu.pku.edu.cn`），推送到公开仓库前如需隐藏可改用 GitHub noreply 邮箱并重写历史（尚未推送，可改）。
