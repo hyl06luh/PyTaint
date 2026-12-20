@@ -28,6 +28,7 @@
 | `README.md` | 状态、用法、安装方式变化 | 里程碑状态表、使用示例与实际输出一致 |
 | `docs/devlog.md` | 每个里程碑收尾 | 记录决策与理由、遇到的问题、评测数字 |
 | `docs/design.md` | 算法或架构变化 | 新增算法的输入输出、复杂度、与讲义概念的对应 |
+| `docs/configuration.md` | 配置字段、默认值或优先级变化 | 与 `pytaint/config.py` 校验和 CLI 合并逻辑一致 |
 | `docs/rules.md` | 规则 schema 或默认规则变化 | 与 `pytaint/data/rules/*.yaml` 和加载器校验保持一致 |
 | `docs/evaluation.md` | 数据集、指标或评测结果变化 | 数字与 `benchmarks/results/summary.json` 一致 |
 | `docs/demo.md` | 用法、输出或演示流程变化 | 演示命令与 `scripts/demo.py` 的实际输出一致 |

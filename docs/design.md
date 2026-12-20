@@ -209,7 +209,27 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - `pytaint rules` 复用同一加载器与校验，输出 sources / sinks（类型、级别、CWE、敏感参数位置）/ sanitizers；
 - 默认规则新增收序列化 sink（DESER / CWE-502）与 `request.data`。
 
-## 10. 规划中的工作（M8+）
+## 10. 已实现：配置化与路径/级别过滤（M8）
+
+### 10.1 配置文件（`pytaint/config.py`）
+
+- `pytaint.toml` 的 `[tool.pytaint]`（兼容顶层 `[pytaint]`）：`exclude`、`rules`、`baseline`、`fail-on`、`min-severity`；
+- 发现顺序：目标目录 → 当前工作目录；`--config FILE` 显式指定，`--no-config` 关闭；
+- 相对路径（`rules` / `baseline`）相对配置文件所在目录解析；CLI 显式参数替换同名配置值；
+- 严格校验：未知键 / 非法枚举 / 类型错误 → 退出码 2；Python 3.11+ 用 `tomllib`，3.10 回退 `tomli`（条件依赖）。
+
+### 10.2 路径排除（`frontend/parser.py` + `--exclude`）
+
+- `scan_path(root, exclude=[...])`：遍历时先剪枝命中的目录，再过滤文件；模式为 fnmatch（`tests/*`），无 `/` 的模式按路径段匹配（`venv`、`tests`）；
+- 排除发生在索引阶段，直接影响文件数、函数数与题述（`stats.files`）；`cfg` 子命令同样支持。
+
+### 10.3 严重级过滤（`--min-severity`）
+
+- 在抑制之后、渲染 / `--write-baseline` / 退出码之前过滤低于下限的发现（默认 `low` = 不过滤）；
+- 与 `--fail-on` 正交：一个决定“报什么”，一个决定“什么级别阻断”。
+
+## 11. 规划中的工作（M9+）
 
 - 可选增量：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
-- 抑制增强（可选）：按规则/路径 glob 的配置化忽略、基线模糊匹配。
+- 抑制增强（可选）：按规则/路径 glob 的配置化忽略、基线模糊匹配；
+- 配置增强（可选）：多配置文件合并、`format` 默认值。

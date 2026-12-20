@@ -61,6 +61,9 @@
 | 基线文件（`--write-baseline` 生成、`--baseline` 应用） | 支持 | M7 |
 | 退出码阈值 `--fail-on high/medium/low/none`（默认 high） | 支持 | M7 |
 | `pytaint rules` 规则查看（text/json） | 支持 | M7 |
+| `pytaint.toml` 项目配置（exclude/rules/baseline/fail-on/min-severity） | 支持 | M8 |
+| `--exclude PATTERN` 路径排除（glob，可重复） | 支持 | M8 |
+| `--min-severity low/medium/high` 报告过滤 | 支持 | M8 |
 
 ## 6. 已知不支持（永久或长期）
 

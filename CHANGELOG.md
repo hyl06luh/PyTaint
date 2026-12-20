@@ -4,6 +4,22 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.3.0] - 2026-12-20
+
+配置化迭代（M8）：面向真实项目的项目级配置与过滤。
+
+### Added
+
+- `pytaint.toml` 项目配置（`[tool.pytaint]`，兼容 `[pytaint]`）：`exclude`、`rules`、`baseline`、`fail-on`、`min-severity`；目标目录/当前目录自动发现，`--config FILE` 指定、`--no-config` 关闭；CLI 显式参数优先；严格校验（退出码 2）。
+- `--exclude PATTERN`（`scan` / `cfg`，可重复）：glob 排除目录/文件；无 `/` 模式按路径段匹配（`venv`、`tests`）；在索引阶段剪枝，`stats.files` 相应变化。
+- `--min-severity low/medium/high`：报告与退出码只统计达到级别的发现（默认 low）。
+- 依赖新增 `tomli>=2.0; python_version < "3.11"`（Python 3.10 无内置 `tomllib`）。
+- 测试新增 9 个（排除 2、配置 6、严重级过滤 1），合计 98 个全部通过。
+
+### Changed
+
+- 处理顺序固定为：索引（exclude）→ 分析 → 内联忽略 → 基线抑制 → `min-severity` 过滤 → 渲染 / 写基线 / 退出码（见 `docs/configuration.md`）。
+
 ## [0.2.0] - 2026-12-20
 
 可用性迭代（M7）：让工具能接入日常 CI 流程。

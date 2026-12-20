@@ -6,7 +6,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**当前版本 0.2.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、`--fail-on` 门禁阈值、YAML 规则与 `pytaint rules` 查看；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000。
+**当前版本 0.3.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -18,6 +18,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M5 | 40 用例标注集 + 消融 + 基线对比 | 已完成 |
 | M6 | 文档、demo、release、公开仓库 | 已完成 |
 | M7 | 抑制与基线、fail-on、HTML 报告、rules 子命令、DESER 规则 | 已完成 |
+| M8 | 项目配置 `pytaint.toml`、路径排除、严重级过滤 | 已完成 |
 
 ## 安装
 
@@ -67,6 +68,17 @@ pytaint scan examples/vuln_flask --fail-on medium
 pytaint rules
 pytaint rules --format json
 
+# 排除路径 / 按严重级过滤
+pytaint scan ./project --exclude "tests/*" --exclude venv
+pytaint scan ./project --min-severity high
+
+# 项目配置：在项目根写 pytaint.toml（也可 --config 指定）
+#   [tool.pytaint]
+#   exclude = ["tests/*"]
+#   fail-on = "medium"
+#   baseline = "pytaint-baseline.json"
+pytaint scan ./project
+
 # 基准评测（40 用例；含消融与基线对比）
 python benchmarks/generate_cases.py
 python benchmarks/evaluate.py --ablation --baselines
@@ -75,7 +87,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.2.0 — Python Web 污点分析器
+PyTaint 0.3.0 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -148,6 +160,7 @@ python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG
 | [docs/supported.md](docs/supported.md) | 支持矩阵与能力边界 |
 | [docs/design.md](docs/design.md) | 架构与算法设计（随里程碑充实） |
 | [docs/rules.md](docs/rules.md) | 规则 YAML 的 schema 与自定义方式 |
+| [docs/configuration.md](docs/configuration.md) | `pytaint.toml` 字段、优先级与处理顺序 |
 | [docs/evaluation.md](docs/evaluation.md) | 评测方法、40 用例构成、消融与基线结果 |
 | [docs/demo.md](docs/demo.md) | 5 分钟演示脚本与录制检查清单 |
 | [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
@@ -155,7 +168,7 @@ python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M7）
+## 局限（M8）
 
 - 过程间为上下文不敏感摘要（0-CFA 风格）；调用按名字末段解析，同名方法共享摘要。
 - 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
