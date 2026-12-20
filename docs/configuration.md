@@ -20,6 +20,11 @@ rules = ["rules/company.yaml"]
 baseline = "pytaint-baseline.json"
 fail-on = "medium"
 min-severity = "low"
+
+[[tool.pytaint.ignore]]
+rule = "SQLI"            # 漏洞类型（大写；"*" 表示全部）
+path = "legacy/*"        # 相对扫描根目录的 glob
+reason = "旧代码待迁移"   # 可选
 ```
 
 顶层 `[pytaint]` 表同样被接受（与 `[tool.pytaint]` 等价）。
@@ -33,10 +38,13 @@ min-severity = "low"
 | `baseline` | string | 无 | 基线文件路径（相对配置文件目录解析） |
 | `fail-on` | `high`/`medium`/`low`/`none` | `high` | 退出码阈值 |
 | `min-severity` | `low`/`medium`/`high` | `low` | 报告过滤下限（低于该级别的发现不输出、不计入退出码与基线写入） |
+| `ignore` | 表数组 | `[]` | 规则级忽略：`rule`（漏洞类型或 `*`）+ `path`（相对扫描根 glob）+ 可选 `reason` |
 
 ## 优先级与处理顺序
 
 - CLI 显式参数优先于配置：出现 `--exclude` / `--rules` / `--baseline` / `--fail-on` / `--min-severity` 时**替换**同名配置值；
 - `--exit-zero` 始终等价于 `fail-on = none`；
-- 处理顺序：索引（按 `exclude` 过滤）→ 分析 → 内联忽略 → 基线抑制 → `min-severity` 过滤 → 渲染 / `--write-baseline` / 退出码；
+- 处理顺序：索引（按 `exclude` 过滤）→ 分析 → 内联忽略 → 基线抑制 → 规则级忽略（`ignore` / `--ignore`）→ `min-severity` 过滤 → 渲染 / `--write-baseline` / 退出码；
+- `--ignore RULE:PATTERN`（可重复，如 `SQLI:legacy/*`、`*:tests/*`）出现时**替换**配置中的 `ignore`；
+- 忽略规则与 `exclude` 的 glob 语义一致：`fnmatch`，无 `/` 的模式按路径段匹配；被忽略的发现计入“已抑制”计数；
 - 校验严格：未知键、非法枚举值、类型错误都会以退出码 2 报错并提示具体位置。

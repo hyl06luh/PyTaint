@@ -6,7 +6,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**当前版本 0.4.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000。
+**当前版本 0.5.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -20,6 +20,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M7 | 抑制与基线、fail-on、HTML 报告、rules 子命令、DESER 规则 | 已完成 |
 | M8 | 项目配置 `pytaint.toml`、路径排除、严重级过滤 | 已完成 |
 | M9 | 方法接收者（`self`）污点摘要 | 已完成 |
+| M10 | 规则级忽略（类型 × 路径 glob） | 已完成 |
 
 ## 安装
 
@@ -73,6 +74,9 @@ pytaint rules --format json
 pytaint scan ./project --exclude "tests/*" --exclude venv
 pytaint scan ./project --min-severity high
 
+# 规则级忽略：按“漏洞类型 × 路径 glob”过滤（CLI 出现时替换配置中的 ignore）
+pytaint scan ./project --ignore "SQLI:legacy/*" --ignore "*:tests/*"
+
 # 项目配置：在项目根写 pytaint.toml（也可 --config 指定）
 #   [tool.pytaint]
 #   exclude = ["tests/*"]
@@ -88,7 +92,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.4.0 — Python Web 污点分析器
+PyTaint 0.5.0 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -169,7 +173,7 @@ python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M9）
+## 局限（M10）
 
 - 过程间为上下文不敏感摘要（0-CFA 风格）；调用按名字末段解析，同名方法共享摘要。
 - 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
@@ -179,6 +183,7 @@ python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG
 - Django 仅解析字面量 `urlpatterns`，`include()`/动态路由不解析。
 - 基线按 (文件, 行, 类型, sink, source_kind) 精确匹配，源文件行号变化会使条目失效。
 - 内联忽略只作用于注释所在行与下一行；注释里的理由文本仅作记录，不参与匹配。
+- 规则级忽略按 (漏洞类型, finding 的文件路径 glob) 匹配，不按函数名或源码行。
 - CFG 层近似口径见 `docs/supported.md` 第 7 节。
 
 ## License

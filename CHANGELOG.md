@@ -4,6 +4,25 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.5.0] - 2026-12-21
+
+规则级忽略迭代（M10），附带一轮全量代码复检修复。
+
+### Added
+
+- 规则级忽略：`pytaint.toml` 的 `[[tool.pytaint.ignore]]`（`rule` 漏洞类型或 `*`、`path` 路径 glob、可选 `reason`）与 CLI `--ignore RULE:PATTERN`（可重复，出现时替换配置）；被忽略的发现计入“已抑制”统计与 `stats.suppressed`。
+- 处理顺序扩展：内联忽略 → 基线抑制 → 规则级忽略 → `min-severity` → 渲染 / 写基线 / 退出码（`docs/configuration.md` 已更新）。
+- 测试新增 9 个（规则忽略 7、复检回归 2），合计 110 个全部通过。
+
+### Fixed
+
+- `@staticmethod` 首参名为 `self`/`cls` 时被误当方法接收者、导致普通实参漏报；现按普通位置参数处理（依据 `FunctionInfo.decorators`）。
+- 配置 `baseline` 指向尚不存在的文件且本次 `--write-baseline` 同路径时，先加载基线失败（退出 2）；现跳过加载、引导创建。
+
+### Notes
+
+- 本轮复检：`coverage run -m pytest` 行覆盖率 91%（核心 `analysis/intra.py` 87%、`config.py` 77%）；10/10 跨功能探针通过（接收者实参、staticmethod/classmethod、配置基线、cfg+exclude、min-severity 与写基线顺序等）。
+
 ## [0.4.0] - 2026-12-21
 
 分析方法迭代（M9）：方法接收者（`self`）污点建模。

@@ -392,3 +392,35 @@
 
 - 可选：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
 - 抑制/配置增强（可选）：glob 忽略、基线模糊匹配、多配置合并。
+
+## M10 — 全量复检 + 规则级忽略（0.5.0，2026-12-21）
+
+### 目标与结果
+
+先对全部代码做详细复检（覆盖率 + 跨功能探针），修复发现的问题；随后实现规则级忽略（类型 × 路径 glob）。结果：110 个测试全部通过；10/10 探针通过；评测 P/R/F1 = 1.000；行覆盖率 91%。
+
+### 复检发现与修复
+
+- **覆盖率**（`coverage run -m pytest`）：总 91%；`analysis/intra.py` 87%、`config.py` 77%、`report/html.py` 87%。未覆盖主要是防御分支与 CLI 错误分支。
+- **探针 1（真 bug）**：`@staticmethod def run(self)` 的首参名为 `self` 时被按方法接收者播种，调用方实参被忽略 → 漏报。修复：`FunctionInfo.decorators` 含 `staticmethod` 时不按接收者处理，按普通参数参与摘要（回归测试固化）。
+- **探针 2（真 bug）**：配置 `baseline = "base.json"` 且首次用 `--write-baseline base.json` 引导时，先尝试加载不存在的基线 → 退出 2。修复：基线路径与写入目标解析后相同且文件尚不存在时跳过加载（回归测试固化）。
+- **探针（通过）**：接收者作为实参传给 callee、方法 kwargs 映射、`@classmethod` 参数映射、配置基线写/读往返、`--min-severity` 过滤写入基线、`cfg` 读取配置 exclude、非法配置退出 2、`--no-config`。
+
+### 决策记录（规则级忽略）
+
+1. **匹配键 = (漏洞类型, finding.file 的 glob)**，不引入函数名/行号；与 `exclude` 复用同一 glob 语义（fnmatch，无 `/` 按路径段）。
+2. **配置用 `[[tool.pytaint.ignore]]` 表数组**（`rule`/`path`/`reason`），严格校验未知键与非空类型；`rule` 缺省 `*`。
+3. **CLI `--ignore RULE:PATTERN` 出现即替换配置 ignore**（与 `--exclude`/`--rules` 的优先级约定一致）。
+4. **过滤位置在基线之后、`min-severity` 之前**；`SuppressionStats.ignored` 计入“已抑制”总数与 JSON `stats.suppressed`。
+5. **`reason` 仅记录不参与匹配**（与内联忽略一致）。
+
+### 验证数据
+
+- `python -m pytest`：110 passed（M7–M9 101 + 复检回归 2 + 忽略规则 7）。
+- 评测：40 用例 P/R/F1 = 1.000；pyflakes 0 告警；9 个跨功能探针 + 复检探针全部通过。
+- 覆盖率：见上（91%）。
+
+### M11 待办
+
+- 可选：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
+- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值。

@@ -248,8 +248,25 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - 接收者按整体建模（`self.attr` 任一属性污染即整体受污染），不做字段敏感；
 - 多级接收者链的 flow 只展示最外层调用点；sink 行号仍归位到内层 sink。
 
-## 12. 规划中的工作（M10+）
+## 12. 已实现：规则级忽略（M10）
+
+### 12.1 语义与入口
+
+- `IgnoreRule(rule, path, reason)`：`rule` 为漏洞类型（大写，`*` 表示全部）+ `path` 为相对扫描根目录的 glob（与 `exclude` 同一匹配语义：fnmatch，无 `/` 模式按路径段）；
+- 入口：`pytaint.toml` 的 `[[tool.pytaint.ignore]]` 表数组；CLI `--ignore RULE:PATTERN`（可重复，出现时替换配置）；
+- 校验：`rule`/`path` 非空字符串、`reason` 为字符串、未知键报错（退出码 2）。
+
+### 12.2 过滤位置与统计
+
+- 在抑制流水线中紧随基线之后、`min-severity` 之前（顺序见 `docs/configuration.md`）；
+- `SuppressionStats` 增加 `ignored` 计数，文本/HTML 的“已抑制 N 条”与 JSON `stats.suppressed` 包含规则忽略。
+
+### 12.3 同一轮复检修复
+
+- `@staticmethod` 首参名为 `self/cls` 时不再按接收者建模（按普通位置参数，`FunctionInfo.decorators` 判定）；
+- 配置 `baseline` 指向尚不存在的文件且本次 `--write-baseline` 目标相同时，跳过加载、引导创建（避免首次写基线失败）。
+
+## 13. 规划中的工作（M11+）
 
 - 可选增量：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
-- 抑制增强（可选）：按规则/路径 glob 的配置化忽略、基线模糊匹配；
-- 配置增强（可选）：多配置文件合并、`format` 默认值。
+- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值。

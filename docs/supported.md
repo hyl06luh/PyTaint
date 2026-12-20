@@ -65,6 +65,7 @@
 | `pytaint.toml` 项目配置（exclude/rules/baseline/fail-on/min-severity） | 支持 | M8 |
 | `--exclude PATTERN` 路径排除（glob，可重复） | 支持 | M8 |
 | `--min-severity low/medium/high` 报告过滤 | 支持 | M8 |
+| 规则级忽略（`[[tool.pytaint.ignore]]` / `--ignore RULE:PATTERN`） | 支持 | M10 |
 
 ## 6. 已知不支持（永久或长期）
 
