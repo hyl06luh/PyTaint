@@ -411,6 +411,93 @@ class InterproceduralTest(unittest.TestCase):
         self.assertEqual(hops[-1], f"m.py:{source_line_of(source, 'os.system(v9)')}")
 
 
+class ReceiverTaintTest(unittest.TestCase):
+    def test_constructor_taint_reaches_method_self_sink(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Runner:
+                def __init__(self, cmd):
+                    self.cmd = cmd
+
+                def run(self):
+                    os.system(self.cmd)
+
+            def h():
+                runner = Runner(request.args.get("c"))
+                runner.run()
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("run", findings[0].flow)
+
+    def test_method_returns_receiver_attribute(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Box:
+                def __init__(self, value):
+                    self.value = value
+
+                def get(self):
+                    return self.value
+
+            def h():
+                box = Box(request.args.get("c"))
+                os.system(box.get())
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_receiver_sinks_compose_through_self_helper(self):
+        source = """
+            import os
+            from flask import request
+
+            class Outer:
+                def inner(self):
+                    os.system(self.cmd)
+
+                def run(self):
+                    self.inner()
+
+            def h():
+                outer = Outer(request.args.get("c"))
+                outer.run()
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        # sink 归位到 inner 内的 os.system 行；flow 记录最外层调用点
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(self.cmd)"))
+        self.assertIn("(run)", findings[0].flow)
+
+    def test_untainted_receiver_does_not_report(self):
+        findings = analyze_source(
+            """
+            import os
+
+            class Runner:
+                def __init__(self, cmd):
+                    self.cmd = cmd
+
+                def run(self):
+                    os.system(self.cmd)
+
+            def h():
+                runner = Runner("ls -l")
+                runner.run()
+            """
+        )
+        self.assertEqual(findings, [])
+
+
 class DeserRuleTest(unittest.TestCase):
     def test_pickle_loads_on_request_data(self):
         findings = analyze_source(

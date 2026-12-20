@@ -47,7 +47,13 @@ _PROPAGATING_EDGE_KINDS = frozenset(
     {"fall", "true", "false", "back", "continue", "break", "except"}
 )
 _PARAM_PREFIX = "param#"
+_RECEIVER_KIND = "receiver"
 _MAX_HOPS = 8
+
+
+def _is_symbolic(label: TaintLabel) -> bool:
+    """符号标签：参数标签或方法接收者标签（不属于具体 source）。"""
+    return label.kind.startswith(_PARAM_PREFIX) or label.kind == _RECEIVER_KIND
 
 
 def _clip_middles(middles: list[str], reserved: int) -> list[str]:
@@ -115,6 +121,7 @@ class _Context:
     # 摘要收集：return 语句处的污点标签；param -> 内部 sink 位点
     return_taint: set[TaintLabel] = field(default_factory=set)
     param_sinks: dict[int, set[SinkSite]] = field(default_factory=dict)
+    receiver_sinks: set[SinkSite] = field(default_factory=set)
 
     def site(self, lineno: int) -> str:
         return f"{self.file}:{lineno}"
@@ -296,9 +303,11 @@ def _internal_call_result(
 ) -> TaintSet:
     """用 callee 摘要处理对项目内函数的调用（上下文不敏感）。"""
     arg_taints = [_expr_taint(arg, state, ctx, lineno) for arg in call.args]
-    # 接收者仍需先求值：其中的嵌套调用（如 open(p).method()）不能漏检
+    # 接收者仍需先求值：其中的嵌套调用（如 open(p).method()）不能漏检；
+    # 其污点经摘要的 receiver_sinks / return_receiver 传播（M9）
+    receiver_taint: TaintSet = EMPTY_TAINT
     if isinstance(call.func, ast.Attribute):
-        _expr_taint(call.func.value, state, ctx, lineno)
+        receiver_taint = _expr_taint(call.func.value, state, ctx, lineno)
     # 关键字实参：先求值（其中的 sink 与赋值副作用不能漏），
     # 再按形参名映射到位置参数下标（需要摘要的 param_names）
     kw_taints: list[tuple[str | None, TaintSet]] = []
@@ -321,6 +330,8 @@ def _internal_call_result(
         if index < len(arg_taints):
             result |= arg_taints[index]
     result |= summary.return_concrete
+    if summary.return_receiver:
+        result |= receiver_taint
 
     # 摘要传递组合：callee 的“参数→sink”位点继承给 caller 的对应参数，
     # 两跳及以上的调用链（handle -> middle -> run）才能收敛
@@ -331,6 +342,15 @@ def _internal_call_result(
             if label.kind.startswith(_PARAM_PREFIX):
                 caller_index = int(label.kind[len(_PARAM_PREFIX):])
                 ctx.param_sinks.setdefault(caller_index, set()).update(sites)
+            elif label.kind == _RECEIVER_KIND:
+                # 把 self 作为实参传入 callee：callee 的该参数 sink 归到本方法的接收者
+                ctx.receiver_sinks.update(sites)
+
+    # 接收者传递组合：callee 的“接收者→sink”位点继承给 caller 的接收者
+    if summary.receiver_sinks:
+        for label in receiver_taint:
+            if label.kind == _RECEIVER_KIND:
+                ctx.receiver_sinks.update(summary.receiver_sinks)
 
     if ctx.collect:
         caller_site = ctx.site(lineno)
@@ -338,41 +358,52 @@ def _internal_call_result(
             if param_index >= len(arg_taints):
                 continue
             concrete = {
-                label for label in arg_taints[param_index] if not label.kind.startswith(_PARAM_PREFIX)
+                label for label in arg_taints[param_index] if not _is_symbolic(label)
             }
             if not concrete:
                 continue
             source = min(concrete, key=lambda item: (item.site, item.kind))
-            source_chain = state.paths.get(source, (source.site,))
-            middles = [hop for hop in source_chain if hop != source.site]
-            middles = _clip_middles(middles, reserved=2)  # source + middles + caller + sink
-            for site in sites:
-                key = (site.file, site.line, site.sink, source.site, caller_site)
-                if key in ctx.seen:
-                    continue
-                ctx.seen.add(key)
-                flow = f"{source.site}({source.kind})"
-                for hop in middles:
-                    flow += f" -> {hop}"
-                flow += f" -> {caller_site}({leaf}) -> {site.file}:{site.line}({site.sink})"
-                hops = tuple(
-                    [source.site] + middles + [caller_site, f"{site.file}:{site.line}"]
-                )
-                ctx.findings.append(
-                    Finding(
-                        file=site.file,
-                        line=site.line,
-                        sink=site.sink,
-                        vuln_type=site.vuln_type,
-                        severity=site.severity,
-                        cwe=site.cwe,
-                        source_site=source.site,
-                        source_kind=source.kind,
-                        flow=flow,
-                        hops=hops,
-                    )
+            _emit_callee_findings(ctx, source, sites, leaf, caller_site, state)
+        if summary.receiver_sinks:
+            concrete = {label for label in receiver_taint if not _is_symbolic(label)}
+            if concrete:
+                source = min(concrete, key=lambda item: (item.site, item.kind))
+                _emit_callee_findings(
+                    ctx, source, summary.receiver_sinks, leaf, caller_site, state
                 )
     return result
+
+
+def _emit_callee_findings(ctx, source, sites, leaf, caller_site, state) -> None:
+    """在调用点把 callee 的内部 sink 位点落成 Finding（source 来自调用方）。"""
+    source_chain = state.paths.get(source, (source.site,))
+    middles = _clip_middles(
+        [hop for hop in source_chain if hop != source.site], reserved=2
+    )  # source + middles + caller + sink
+    for site in sites:
+        key = (site.file, site.line, site.sink, source.site, caller_site)
+        if key in ctx.seen:
+            continue
+        ctx.seen.add(key)
+        flow = f"{source.site}({source.kind})"
+        for hop in middles:
+            flow += f" -> {hop}"
+        flow += f" -> {caller_site}({leaf}) -> {site.file}:{site.line}({site.sink})"
+        hops = tuple([source.site] + middles + [caller_site, f"{site.file}:{site.line}"])
+        ctx.findings.append(
+            Finding(
+                file=site.file,
+                line=site.line,
+                sink=site.sink,
+                vuln_type=site.vuln_type,
+                severity=site.severity,
+                cwe=site.cwe,
+                source_site=source.site,
+                source_kind=source.kind,
+                flow=flow,
+                hops=hops,
+            )
+        )
 
 
 def _check_sink(
@@ -412,23 +443,23 @@ def _check_sink(
     if not tainted:
         return
 
-    # 参数污点进入 callee 内部 sink：记录到摘要（无论是否为符号参数标签）
+    # 参数 / 接收者污点进入 callee 内部 sink：记录到摘要
+    site = SinkSite(
+        file=ctx.file,
+        line=lineno,
+        sink=sink_name or pattern,
+        vuln_type=vuln,
+        severity=severity,
+        cwe=cwe,
+    )
     for label in tainted:
         if label.kind.startswith(_PARAM_PREFIX):
             param_index = int(label.kind[len(_PARAM_PREFIX):])
-            sites = ctx.param_sinks.setdefault(param_index, set())
-            sites.add(
-                SinkSite(
-                    file=ctx.file,
-                    line=lineno,
-                    sink=sink_name or pattern,
-                    vuln_type=vuln,
-                    severity=severity,
-                    cwe=cwe,
-                )
-            )
+            ctx.param_sinks.setdefault(param_index, set()).add(site)
+        elif label.kind == _RECEIVER_KIND:
+            ctx.receiver_sinks.add(site)
 
-    concrete = {label for label in tainted if not label.kind.startswith(_PARAM_PREFIX)}
+    concrete = {label for label in tainted if not _is_symbolic(label)}
     if not concrete or not ctx.collect:
         return
 
@@ -524,7 +555,7 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
 
 
 def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel], list[str]]:
-    """为位置参数创建符号标签（方法跳过 self/cls），返回初始事实。"""
+    """为位置参数创建符号标签；方法接收者 self/cls 用 receiver 标签单独建模。"""
     state = _State()
     node = cfg.function.node
     labels: list[TaintLabel] = []
@@ -532,10 +563,16 @@ def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel], list[
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         return state, labels, names
     params = [*node.args.posonlyargs, *node.args.args]
+    is_method = "." in cfg.function.qualname
     for param in params:
-        # 仅方法跳过首个 self/cls；普通函数里名为 self/cls 的参数
-        # 仍应按位置参与摘要，否则调用点参数下标会整体错位
-        if param.arg in ("self", "cls") and "." in cfg.function.qualname:
+        # 方法接收者用独立符号标签建模（M9）：调用点 obj.m() 的接收者污点
+        # 经摘要的 receiver_sinks / return_receiver 传播；普通函数里名为
+        # self/cls 的参数仍按位置参与摘要，避免参数下标错位
+        if param.arg in ("self", "cls") and is_method:
+            receiver = TaintLabel(
+                site=f"{cfg.function.qualname}#self", kind=_RECEIVER_KIND
+            )
+            state.vars[param.arg] = frozenset({receiver})
             continue
         index = len(labels)
         label = TaintLabel(site=f"{cfg.function.qualname}#arg{index}", kind=f"{_PARAM_PREFIX}{index}")
@@ -595,9 +632,12 @@ def analyze_function(
 
     return_params = set()
     return_concrete = set()
+    return_receiver = False
     for label in ctx.return_taint:
         if label.kind.startswith(_PARAM_PREFIX):
             return_params.add(int(label.kind[len(_PARAM_PREFIX):]))
+        elif label.kind == _RECEIVER_KIND:
+            return_receiver = True
         else:
             return_concrete.add(label)
     summary = FuncSummary(
@@ -605,6 +645,10 @@ def analyze_function(
         return_concrete=frozenset(return_concrete),
         param_sinks={k: tuple(sorted(v, key=lambda s: (s.file, s.line, s.sink))) for k, v in ctx.param_sinks.items()},
         param_names=tuple(param_names),
+        receiver_sinks=tuple(
+            sorted(ctx.receiver_sinks, key=lambda s: (s.file, s.line, s.sink))
+        ),
+        return_receiver=return_receiver,
     )
     return summary, ctx.findings
 
