@@ -101,6 +101,36 @@ class CliTest(unittest.TestCase):
         self.assertIn("规则加载失败", err)
         self.assertNotIn("Traceback", err)
 
+    def test_fail_on_threshold_controls_exit_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "app.py").write_text(
+                "from flask import request\n\n\ndef h():\n"
+                '    return open("files/" + request.args.get("p")).read()\n',
+                encoding="utf-8",
+            )
+            # PATH 为 medium：默认 --fail-on high 不失败
+            code, _, _ = run_cli(["scan", tmp, "--format", "json"])
+            self.assertEqual(code, 0)
+            code, _, _ = run_cli(["scan", tmp, "--format", "json", "--fail-on", "medium"])
+            self.assertEqual(code, 1)
+
+    def test_rules_subcommand_lists_loaded_rules(self):
+        code, out, _ = run_cli(["rules"])
+        self.assertEqual(code, 0)
+        self.assertIn("sources (", out)
+        self.assertIn("request.data", out)
+        self.assertIn("pickle.loads", out)
+        self.assertIn("DESER", out)
+
+        code, out, _ = run_cli(["rules", "--format", "json"])
+        self.assertEqual(code, 0)
+        payload = json.loads(out)
+        self.assertIn("request.args", payload["sources"])
+        self.assertTrue(
+            any(sink["name"] == "pickle.loads" and sink["vuln_type"] == "DESER" for sink in payload["sinks"])
+        )
+        self.assertIn("int", payload["sanitizers"])
+
 
 class CfgCliTest(unittest.TestCase):
     def test_cfg_json_lists_example_functions(self):

@@ -411,5 +411,22 @@ class InterproceduralTest(unittest.TestCase):
         self.assertEqual(hops[-1], f"m.py:{source_line_of(source, 'os.system(v9)')}")
 
 
+class DeserRuleTest(unittest.TestCase):
+    def test_pickle_loads_on_request_data(self):
+        findings = analyze_source(
+            """
+            import pickle
+            from flask import request
+
+            def h():
+                return pickle.loads(request.data)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "DESER")
+        self.assertEqual(findings[0].cwe, "CWE-502")
+        self.assertTrue(findings[0].sink.endswith("pickle.loads"))
+
+
 if __name__ == "__main__":
     unittest.main()

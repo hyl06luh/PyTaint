@@ -16,6 +16,8 @@ sources:
     name: request.values
   - match: attr
     name: request.files
+  - match: attr
+    name: request.data
 
 sinks:
   - match: call
@@ -70,6 +72,31 @@ sinks:
     severity: high
     cwe: CWE-1336
     positions: [0]
+  - match: call
+    name: pickle.loads
+    type: DESER
+    severity: high
+    cwe: CWE-502
+  - match: call
+    name: pickle.load
+    type: DESER
+    severity: high
+    cwe: CWE-502
+  - match: call
+    name: yaml.load
+    type: DESER
+    severity: high
+    cwe: CWE-502
+  - match: call
+    name: yaml.unsafe_load
+    type: DESER
+    severity: high
+    cwe: CWE-502
+  - match: call
+    name: marshal.loads
+    type: DESER
+    severity: high
+    cwe: CWE-502
 
 sanitizers:
   - match: call

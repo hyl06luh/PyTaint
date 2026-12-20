@@ -9,7 +9,7 @@ from dataclasses import asdict
 from pytaint import __version__
 from pytaint.frontend.parser import ProjectIndex
 
-def _payload(index: ProjectIndex, findings) -> dict:
+def _payload(index: ProjectIndex, findings, suppressed: int = 0) -> dict:
     return {
         "tool": {"name": "pytaint", "version": __version__, "stage": "release"},
         "target": str(index.root),
@@ -20,6 +20,7 @@ def _payload(index: ProjectIndex, findings) -> dict:
             "classes": index.class_count,
             "routes": index.route_count,
             "findings": len(findings),
+            "suppressed": suppressed,
         },
         "routes": [
             {
@@ -40,9 +41,11 @@ def _payload(index: ProjectIndex, findings) -> dict:
     }
 
 
-def render_scan(index: ProjectIndex, findings, fmt: str = "text") -> str:
+def render_scan(index: ProjectIndex, findings, fmt: str = "text", suppressed: int = 0) -> str:
     if fmt == "json":
-        return json.dumps(_payload(index, findings), ensure_ascii=False, indent=2)
+        return json.dumps(
+            _payload(index, findings, suppressed), ensure_ascii=False, indent=2
+        )
 
     lines = [
         f"PyTaint {__version__} — Python Web 污点分析器",
@@ -57,6 +60,8 @@ def render_scan(index: ProjectIndex, findings, fmt: str = "text") -> str:
         lines.append("路由列表:")
         for route in routes:
             lines.append(f"  - {route.path} -> {route.view}（{route.file}:{route.lineno}）")
+    if suppressed:
+        lines.append(f"已抑制 {suppressed} 条（内联注释/基线）")
     lines.append(f"发现 {len(findings)} 条疑似污点路径:")
     for finding in findings:
         lines.append(
@@ -64,6 +69,43 @@ def render_scan(index: ProjectIndex, findings, fmt: str = "text") -> str:
             f"{finding.file}:{finding.line} sink={finding.sink}"
         )
         lines.append(f"      flow: {finding.flow}")
+    return "\n".join(lines)
+
+
+def render_rules(ruleset, fmt: str = "text") -> str:
+    """``pytaint rules``：列出当前加载的 source/sink/sanitizer。"""
+    if fmt == "json":
+        payload = {
+            "tool": {"name": "pytaint", "version": __version__, "stage": "release"},
+            "sources": list(ruleset.sources),
+            "sinks": [
+                {
+                    "name": name,
+                    "vuln_type": spec.vuln_type,
+                    "severity": spec.severity,
+                    "cwe": spec.cwe,
+                    "positions": list(spec.positions) if spec.positions is not None else None,
+                }
+                for name, spec in ruleset.sinks.items()
+            ],
+            "sanitizers": list(ruleset.sanitizers),
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2)
+
+    lines = [
+        f"PyTaint {__version__} — 规则集",
+        f"来源: {', '.join(ruleset.origins) or '(none)'}",
+        f"sources ({len(ruleset.sources)}):",
+    ]
+    lines += [f"  - {name}" for name in ruleset.sources]
+    lines.append(f"sinks ({len(ruleset.sinks)}):")
+    for name, spec in ruleset.sinks.items():
+        positions = "全部参数" if spec.positions is None else f"位置参数 {list(spec.positions)}"
+        lines.append(
+            f"  - {name}  [{spec.vuln_type} | {spec.severity} | {spec.cwe} | {positions}]"
+        )
+    lines.append(f"sanitizers ({len(ruleset.sanitizers)}):")
+    lines += [f"  - {name}" for name in ruleset.sanitizers]
     return "\n".join(lines)
 
 
