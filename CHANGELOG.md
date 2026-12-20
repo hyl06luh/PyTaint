@@ -4,6 +4,22 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.4.0] - 2026-12-21
+
+分析方法迭代（M9）：方法接收者（`self`）污点建模。
+
+### Added
+
+- 接收者摘要：方法首个 `self`/`cls` 参数用独立符号标签 `receiver` 播种；`FuncSummary` 新增 `receiver_sinks`（接收者污点可达的方法内 sink）与 `return_receiver`（接收者污点可达返回值）。
+- 过程间传播：调用点 `obj.m()` 的接收者污点经摘要传播——命中 `receiver_sinks` 时发现归位到 callee 内 sink 行；`return_receiver` 为真时调用结果携带接收者污点；支持 `self.inner()` 的接收者摘要传递组合与“self 作为实参传入 callee”的归因。
+- 符号标签（`param#i` / `receiver`）与具体 source 明确隔离：方法内未受污染的接收者不会产生告警。
+- 测试新增 4 个（构造器→方法 self sink、方法返回 self 属性、`self.inner()` 传递组合、未污染接收者负例），合计 101 个全部通过。
+
+### Notes
+
+- 接收者按整体建模（`self` 上任一属性被污染即视为 `self` 受污染），不区分属性（字段敏感仍未实现）。
+- 多级接收者链（`self.inner()`）的 flow 只显示最外层调用点，但 sink 行号仍归位到内层 sink（已写入 supported.md 第 7 节）。
+
 ## [0.3.0] - 2026-12-20
 
 配置化迭代（M8）：面向真实项目的项目级配置与过滤。

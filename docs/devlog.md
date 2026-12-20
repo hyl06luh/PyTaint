@@ -362,3 +362,33 @@
 - 可选：上下文敏感 / 字段敏感、SMT 路径可行性；
 - 抑制增强（可选）：配置化按规则/路径 glob 忽略、基线模糊匹配；
 - 配置增强（可选）：多配置合并、默认输出格式。
+
+## M9 — 方法接收者污点摘要（0.4.0，2026-12-21）
+
+### 目标与结果
+
+补齐“对象自身携带污点”的过程间传播：`Runner(tainted).run()` 这类经 `self.attr` 进入 sink 的流此前完全漏报。结果：101 个测试全部通过；评测 P/R/F1 = 1.000 不变。
+
+### 决策记录
+
+1. **接收者用独立 `receiver` 标签，不占用 `param#i` 编号。**
+   位置参数下标保持不变（调用点实参与摘要索引的对应关系不被打乱），`self` 单独走 `receiver_sinks` / `return_receiver` 两条摘要通道。
+2. **符号标签与具体 source 严格隔离。**
+   `_is_symbolic`（`param#i` 或 `receiver`）在具体落位时全部排除——方法内未被污染的 `self` 不会产生 `Class.m#self` 这种假 finding（负例测试固化）。
+3. **抽象 `_emit_callee_findings` 复用参数/接收者两类调用的落位逻辑**，避免两份 flow/hops 构造逻辑漂移。
+4. **`self.inner()` 通过摘要传递组合收敛**：caller 的 receiver 标签落入 callee 的 `receiver_sinks` 时，内层 sink 位点继承给 caller 的 `receiver_sinks`；把 `self` 当实参传给 callee 也归到 caller 的接收者。
+5. **接收者整体建模（不做字段敏感）**：`self.attr` 任一属性污染即 `self` 污染；与既有“容器级基础变量”口径一致，已有声明。
+
+### 过程中的问题
+
+- 新增的传递组合测试最初断言 flow 含 `inner`，实际 flow 只显示最外层调用点（sink 行号已正确归位到内层 `os.system`）；按“sink 行号 + 最外层调用点”修正断言，并把该口径写入 supported.md / design 11.3（非实现缺陷）。
+
+### 验证数据
+
+- `python -m pytest`：101 passed（新增 4：构造器→方法 sink、返回 self 属性、`self.inner()` 组合、未污染接收者负例）。
+- 评测：40 用例 P/R/F1 = 1.000；pyflakes 0 告警。
+
+### M10 待办
+
+- 可选：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
+- 抑制/配置增强（可选）：glob 忽略、基线模糊匹配、多配置合并。

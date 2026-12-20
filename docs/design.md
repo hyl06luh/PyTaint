@@ -228,7 +228,27 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - 在抑制之后、渲染 / `--write-baseline` / 退出码之前过滤低于下限的发现（默认 `low` = 不过滤）；
 - 与 `--fail-on` 正交：一个决定“报什么”，一个决定“什么级别阻断”。
 
-## 11. 规划中的工作（M9+）
+## 11. 已实现：方法接收者（self）污点摘要（M9）
+
+### 11.1 符号标签与摘要字段
+
+- 方法（qualname 含 `.`）的首个 `self`/`cls` 参数在入口块播种为 `TaintLabel(kind="receiver")`；位置参数仍按 `param#i` 编号（不因接收者偏移）；
+- `FuncSummary` 新增 `receiver_sinks`（接收者污点可达的内部 sink 位点）与 `return_receiver`（接收者污点可达返回值）；
+- 符号标签（`param#i` / `receiver`）与具体 source 严格隔离：报告/摘要落位只对具体标签，或做符号间的组合传播。
+
+### 11.2 调用点传播
+
+- `obj.m(...)`：取 `obj` 的污点作为 `receiver_taint`；
+- `return_receiver` 为真 → 调用结果携带 `receiver_taint`；
+- `receiver_sinks` 非空且 `receiver_taint` 含具体标签 → 发现归位到 callee 内 sink 行（flow 记录 source → … → 调用点 `m` → sink）；
+- 若 `receiver_taint` 是 caller 自己的 receiver 标签（`self.inner()`）→ 把内层 `receiver_sinks` 继承给 caller 的 `receiver_sinks`；若把 `self` 作为实参传入 callee → callee 对应参数的 `param_sinks` 归因到 caller 的 `receiver_sinks`。
+
+### 11.3 建模口径
+
+- 接收者按整体建模（`self.attr` 任一属性污染即整体受污染），不做字段敏感；
+- 多级接收者链的 flow 只展示最外层调用点；sink 行号仍归位到内层 sink。
+
+## 12. 规划中的工作（M10+）
 
 - 可选增量：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
 - 抑制增强（可选）：按规则/路径 glob 的配置化忽略、基线模糊匹配；

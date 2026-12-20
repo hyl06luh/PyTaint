@@ -16,6 +16,7 @@
 | Django 请求对象污点建模 | 支持 | M4 | `request.GET/POST/body/META` |
 | 异步视图（`async def` / `async for` / `async with`） | 支持 | M2/M3 | 均纳入 CFG 与数据流 |
 | 类方法 / 继承 | 部分 | M3 | 方法已索引；调用按名字末段解析，继承/动态分派保守处理 |
+| 方法接收者（`self`）污点 | 支持 | M9 | 经 `receiver_sinks` / `return_receiver` 摘要传播；整体建模，不区分属性 |
 
 ## 2. Source（污点源）
 
@@ -93,6 +94,8 @@
 - `.execute` / `.open` 按方法名匹配，无类型信息，同名方法（如 `ThreadPoolExecutor.execute`）可能误报。
 - sink 声明 `positions` 时只检查位置参数；关键字实参（如 `open(file=...)`）不检查。
 - 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill。
+- 方法接收者按整体建模（M9）：`self` 上任一属性受污染即视为 `self` 受污染，不区分属性。
+- 多级接收者链（`self.inner()`）的 flow 只显示最外层调用点，sink 行号仍归位到内层 sink。
 - 只分析函数体内语句：模块级（函数外）代码不产生污点事实。
 
 ### 抑制与基线（M7）
