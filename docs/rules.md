@@ -56,3 +56,15 @@ pytaint scan ./app --rules ./my-rules.yaml
 
 `--rules` 在默认规则基础上扩展：用户文件只需写增量（或要覆盖的同名 sink），
 不需要重复声明默认的 source / sink / sanitizer。
+
+## 查看生效规则（M7）
+
+```bash
+pytaint rules                       # 文本列出 sources / sinks / sanitizers
+pytaint rules --format json         # 机器可读
+pytaint rules --rules ./my-rules.yaml   # 合并自定义规则后的效果
+```
+
+默认规则（随包 `flask.yaml` / `django.yaml`）已包含反序列化 sink
+（`pickle.loads/load`、`yaml.load/unsafe_load`、`marshal.loads`，DESER / CWE-502）
+与 Flask `request.data`。

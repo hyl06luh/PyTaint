@@ -1,7 +1,7 @@
-# 支持矩阵（M0）
+# 支持矩阵
 
-本文件是 PyTaint 的能力边界声明。**M0 阶段所有分析能力均为“计划中”**，工具只建立索引，不产生任何漏洞结论。
-每完成一个里程碑，必须同步更新此表；未列出的 API 一律视为“不支持”，不做隐式承诺。
+本文件是 PyTaint 的能力边界声明。未列出的 API 一律视为“不支持”，不做隐式承诺。
+每次能力变化（迭代收尾）必须同步更新此表。
 
 ## 1. 语言与框架
 
@@ -11,17 +11,17 @@
 | 源码编码 | 支持 | M6 | UTF-8（含 BOM）；解码失败回退 GBK，仍失败记为解析错误 |
 | 函数级 CFG 构建 | 支持 | M1 | 语句级基本块 + 虚拟出口块；`pytaint cfg --dot` 导出 Graphviz |
 | Flask 装饰器路由 | 支持（仅识别） | M0 | `@app.route`、`@app.get/post/put/delete/patch` |
-| Flask 请求对象污点建模 | 计划中 | M4 | `request.args/form/json/cookies/headers/files` |
+| Flask 请求对象污点建模 | 支持 | M2–M7 | `request.args/form/json/cookies/headers/values/files/data` |
 | Django `urlpatterns` 路由 | 支持 | M4 | `path()` / `re_path()` / `url()` |
 | Django 请求对象污点建模 | 支持 | M4 | `request.GET/POST/body/META` |
-| 异步视图（`async def`） | 计划中 | M2 | 语法已索引，数据流待支持 |
-| 类方法 / 继承 | 部分 | M3 | 方法已索引，动态分派保守处理 |
+| 异步视图（`async def` / `async for` / `async with`） | 支持 | M2/M3 | 均纳入 CFG 与数据流 |
+| 类方法 / 继承 | 部分 | M3 | 方法已索引；调用按名字末段解析，继承/动态分派保守处理 |
 
 ## 2. Source（污点源）
 
 | 类别 | 状态 | 里程碑 |
 | --- | --- | --- |
-| Flask `request.args/form/json/cookies/headers/values/files` | 支持 | M2 |
+| Flask `request.args/form/json/cookies/headers/values/files/data` | 支持 | M2–M7 |
 | Django `request.GET/POST/body/META` | 支持 | M4 |
 | `input()`、命令行参数 | 不支持 | — |
 | 数据库读出的数据 | 不支持 | — |
@@ -35,7 +35,7 @@
 | 动态代码 | `eval`、`exec` | 支持 | M2 |
 | 文件访问 | `open`（仅第 0 个参数敏感） | 支持 | M2 |
 | 模板注入 | `render_template_string` | 支持 | M2 |
-| 反序列化 | `pickle.loads`、`yaml.load` | 计划中 | M4 |
+| 反序列化 | `pickle.loads/load`、`yaml.load/unsafe_load`、`marshal.loads` | 支持 | M7 |
 
 ## 4. Sanitizer（净化）
 
@@ -56,7 +56,11 @@
 | 污点发现与完整逐跳路径（`hops`，封顶 8 跳） | 支持 | M2–M4 |
 | 路径可行性判定（SMT） | 未排期（可选） | — |
 | SARIF（GitHub Code Scanning，含 codeFlows） | 支持 | M4 |
-| CI 退出码策略（高危 → 1，`--exit-zero` 可关） | 支持 | M2 |
+| HTML 单文件报告（含代码片段，自动转义） | 支持 | M7 |
+| 内联忽略注释（本行/下一行，可按类型） | 支持 | M7 |
+| 基线文件（`--write-baseline` 生成、`--baseline` 应用） | 支持 | M7 |
+| 退出码阈值 `--fail-on high/medium/low/none`（默认 high） | 支持 | M7 |
+| `pytaint rules` 规则查看（text/json） | 支持 | M7 |
 
 ## 6. 已知不支持（永久或长期）
 
@@ -66,9 +70,9 @@
 - 第三方库内部的传播（仅按规则建模入口/出口）。
 - 并发与多进程语义。
 
-## 7. 已知近似与误报来源（M1–M3）
+## 7. 已知近似与误报来源（M1–M7）
 
-以下不是缺陷而是声明的建模口径，详见 `docs/design.md` 4.4、5.5 与 6.4 节：
+以下不是缺陷而是声明的建模口径，详见 `docs/design.md` 4.4、5.5、6.4 与 9 节：
 
 ### CFG 层（M1）
 
@@ -87,3 +91,8 @@
 - sink 声明 `positions` 时只检查位置参数；关键字实参（如 `open(file=...)`）不检查。
 - 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill。
 - 只分析函数体内语句：模块级（函数外）代码不产生污点事实。
+
+### 抑制与基线（M7）
+
+- 基线按 (文件, 行, 类型, sink, source_kind) 精确匹配，源文件行号变化会使条目失效。
+- 内联忽略只作用于注释所在行与下一行；注释里的理由文本仅作记录，不参与匹配。

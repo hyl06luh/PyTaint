@@ -4,6 +4,24 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.2.0] - 2026-12-20
+
+可用性迭代（M7）：让工具能接入日常 CI 流程。
+
+### Added
+
+- 抑制机制：内联忽略注释（`# pytaint: ignore`、`ignore[SQLI,CMDI] -- 理由`，作用于本行与下一行）与基线文件（`--write-baseline FILE` 生成、`--baseline FILE` 应用）；被抑制的发现不进报告与退出码，文本/JSON/HTML 显示“已抑制 N 条”。
+- CI 门禁阈值 `--fail-on {high,medium,low,none}`（默认 high；`--exit-zero` 等价 `none`，保持兼容）。
+- `--format html`：单文件 HTML 报告，含严重级徽标、flow、sink 行高亮代码片段（全部内容做 HTML 转义）。
+- `pytaint rules [--rules FILE] [--format text|json]`：查看当前加载的 source/sink/sanitizer。
+- 规则扩展：反序列化 sink（`pickle.loads/load`、`yaml.load/unsafe_load`、`marshal.loads`，DESER / CWE-502）与 Flask `request.data` source。
+- 测试新增 15 个（抑制/基线、`--fail-on`、HTML、`rules` 子命令、DESER 规则），合计 89 个全部通过。
+
+### Changed
+
+- README 清除 M0 时期遗留的“findings 恒为空”等陈旧表述，支持矩阵与限制说明校准到 M7。
+- 文本/JSON 输出新增 suppressed 计数（`stats.suppressed`）。
+
 ## [0.1.1] - 2026-12-12
 
 补丁发布：严格复检后的健壮性修复。

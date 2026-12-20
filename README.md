@@ -6,7 +6,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**M0（仓库骨架）已完成**：可安装、可运行 `pytaint scan`、有测试与 CI；分析核心尚未接入，扫描只建立模块/函数/路由索引，`findings` 恒为空。
+**当前版本 0.2.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、`--fail-on` 门禁阈值、YAML 规则与 `pytaint rules` 查看；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -17,6 +17,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M4 | 规则 YAML、Django 路由、hop 链、SARIF | 已完成 |
 | M5 | 40 用例标注集 + 消融 + 基线对比 | 已完成 |
 | M6 | 文档、demo、release、公开仓库 | 已完成 |
+| M7 | 抑制与基线、fail-on、HTML 报告、rules 子命令、DESER 规则 | 已完成 |
 
 ## 安装
 
@@ -49,15 +50,32 @@ pytaint scan examples/vuln_flask --format sarif --exit-zero > pytaint.sarif
 # 自定义规则：在默认规则上追加/覆盖
 pytaint scan examples/vuln_flask --rules ./my-rules.yaml
 
+# HTML 单文件报告（含代码片段，已转义）
+pytaint scan examples/vuln_flask --format html --exit-zero > report.html
+
+# 内联忽略（写在 sink 行或上一行）：# pytaint: ignore / ignore[SQLI] -- 理由
+#   os.system(cmd)  # pytaint: ignore[CMDI] -- 命令行固定
+
+# 基线：生成一次，之后应用（命中基线的发现不进报告与退出码）
+pytaint scan examples/vuln_flask --write-baseline pytaint-baseline.json
+pytaint scan examples/vuln_flask --baseline pytaint-baseline.json
+
+# 门禁阈值：默认 high；可选 medium / low / none
+pytaint scan examples/vuln_flask --fail-on medium
+
+# 查看当前加载的 source / sink / sanitizer
+pytaint rules
+pytaint rules --format json
+
 # 基准评测（40 用例；含消融与基线对比）
 python benchmarks/generate_cases.py
 python benchmarks/evaluate.py --ablation --baselines
 ```
 
-当前（M2）输出示例：
+输出示例：
 
 ```text
-PyTaint 0.1.1 — Python Web 污点分析器
+PyTaint 0.2.0 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -74,19 +92,19 @@ Python 文件: 1（解析失败 0）
       flow: app.py:45(request.args.get) -> app.py:47(flask.render_template_string)
 ```
 
-退出码：扫描成功且无高危发现为 0；存在高危污点路径返回 1（CI 门禁），`--exit-zero` 可关闭；路径不存在为 2。
+退出码：`--fail-on` 指定阈值（默认 `high`），达到该级别即返回 1；`--exit-zero` 等价于 `--fail-on none`；被内联忽略或基线条目抑制的发现不计入报告与退出码（输出会注明“已抑制 N 条”）；路径不存在或规则/基线加载失败返回 2。
 
 ## 支持矩阵
 
-详见 [docs/supported.md](docs/supported.md)。M0 阶段只声明“计划支持”，不声称任何检测能力。
+详见 [docs/supported.md](docs/supported.md)。
 
-| 类别 | 计划支持（目标里程碑） |
+| 类别 | 支持情况 |
 | --- | --- |
-| source | Flask `request.args/form/json/cookies/headers/files`（M4）；Django `request.GET/POST/body`（M4） |
-| sink | SQL 执行、`os.system`、`subprocess`、`eval/exec`、`open`、`render_template_string`（M2 起） |
+| source | Flask `request.args/form/json/cookies/headers/values/files/data`；Django `request.GET/POST/body/META` |
+| sink | SQL 执行、`os.system`/`subprocess`、`eval/exec`、`open`、`render_template_string`、反序列化（`pickle/yaml/marshal`） |
 | sanitizer | `escape`、`int/float`、`shlex.quote`、参数化查询识别（M2 起） |
 | 过程间 | 直接调用 + 函数摘要（M3）；上下文敏感为进阶项 |
-| 输出 | text / json（M0）；SARIF（M4） |
+| 输出与集成 | text / json / sarif / html；内联忽略与基线；`--fail-on` 门禁；YAML 规则与 `rules` 子命令 |
 
 ## 明确的非目标
 
@@ -137,13 +155,15 @@ python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M5）
+## 局限（M7）
 
 - 过程间为上下文不敏感摘要（0-CFA 风格）；调用按名字末段解析，同名方法共享摘要。
 - 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
 - 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill；无路径可行性判定（SMT）。
 - hop 链封顶 8 跳，多路径汇合时保留较长链（非所有路径的真实并集）。
 - Django 仅解析字面量 `urlpatterns`，`include()`/动态路由不解析。
+- 基线按 (文件, 行, 类型, sink, source_kind) 精确匹配，源文件行号变化会使条目失效。
+- 内联忽略只作用于注释所在行与下一行；注释里的理由文本仅作记录，不参与匹配。
 - CFG 层近似口径见 `docs/supported.md` 第 7 节。
 
 ## License

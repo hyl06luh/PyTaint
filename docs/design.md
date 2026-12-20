@@ -178,3 +178,38 @@
 - M5 已完成：40 用例评测、消融与 Bandit 对比，见 `docs/evaluation.md`；
 - M6 发布：README 收尾、demo、版本号与 release tag、公开仓库检查；
 - 可选增量（未排期）：路径可行性（SMT）、字段敏感访问路径、上下文敏感开关。
+
+## 9. 已实现：抑制、门禁与多格式输出（M7）
+
+### 9.1 抑制流水线（`report/suppress.py`）
+
+分析与渲染之间增加一层后过滤，分析核心不感知抑制语义：
+
+```
+analyze_project → filter_findings（内联忽略 → 基线） → 渲染（text/json/sarif/html） → 退出码
+```
+
+- 内联忽略：`# pytaint: ignore`（全部类型）、`# pytaint: ignore[SQLI,CMDI]`（按类型）、`-- 理由`（仅记录）；作用于注释所在行与下一行；
+- 基线：`--write-baseline FILE` 写出当前（已应用内联忽略的）发现，`--baseline FILE` 读取并抑制匹配项；
+- 基线键 = `文件|行|类型|sink|source_kind`（人工可读、diff 友好，代价是行号变化失效）；
+- 三种报告与退出码使用同一份过滤后的 findings；`SuppressionStats` 分别统计 inline / baseline。
+
+### 9.2 退出码阈值（CLI）
+
+- `--fail-on high|medium|low|none`（默认 high）：任一发现达到阈值即返回 1；`--exit-zero` 等价 `none`；
+- 与旧行为兼容：默认 high 时行为与 0.1.x 一致。
+
+### 9.3 HTML 报告（`report/html.py`）
+
+- 单文件、零依赖（内嵌 CSS）；表格列：级别徽标 / 类型+CWE / 位置+sink / flow+代码片段；
+- 代码片段取 sink 行上下各一行并高亮命中行；所有内容经 `html.escape`（测试覆盖 `<b>` 与 `&lt;`）。
+
+### 9.4 规则查看与规则扩展
+
+- `pytaint rules` 复用同一加载器与校验，输出 sources / sinks（类型、级别、CWE、敏感参数位置）/ sanitizers；
+- 默认规则新增收序列化 sink（DESER / CWE-502）与 `request.data`。
+
+## 10. 规划中的工作（M8+）
+
+- 可选增量：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
+- 抑制增强（可选）：按规则/路径 glob 的配置化忽略、基线模糊匹配。
