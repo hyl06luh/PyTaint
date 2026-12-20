@@ -25,7 +25,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 ## 安装
 
 ```bash
-git clone <your-repo-url> PyTaint
+git clone https://github.com/hyl06luh/PyTaint.git
 cd PyTaint
 python -m pip install -e .
 ```
