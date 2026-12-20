@@ -497,6 +497,25 @@ class ReceiverTaintTest(unittest.TestCase):
         )
         self.assertEqual(findings, [])
 
+    def test_staticmethod_parameter_named_self_is_normal_param(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Tools:
+                @staticmethod
+                def run(self):
+                    os.system(self)
+
+            def h():
+                Tools.run(request.args.get("c"))
+            """
+        )
+        # @staticmethod 首参不接收实例：名为 self 也按普通参数参与摘要
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
 
 class DeserRuleTest(unittest.TestCase):
     def test_pickle_loads_on_request_data(self):

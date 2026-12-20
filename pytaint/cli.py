@@ -15,7 +15,12 @@ from pytaint.models.rules import default_ruleset, load_ruleset
 from pytaint.report.html import render_html
 from pytaint.report.render import render_cfg_dot, render_cfgs, render_rules, render_scan
 from pytaint.report.sarif import render_sarif
-from pytaint.report.suppress import filter_findings, load_baseline, write_baseline
+from pytaint.report.suppress import (
+    IgnoreRule,
+    filter_findings,
+    load_baseline,
+    write_baseline,
+)
 
 _SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "none": 0}
 
@@ -91,6 +96,13 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATTERN",
         default=argparse.SUPPRESS,
         help="排除匹配的目录/文件（glob，可重复；如 tests/* 或 venv）",
+    )
+    scan.add_argument(
+        "--ignore",
+        action="append",
+        metavar="RULE:PATTERN",
+        default=argparse.SUPPRESS,
+        help="规则级忽略（可重复）：漏洞类型或 * + 路径 glob，如 SQLI:legacy/*",
     )
     _add_config_args(scan)
 
@@ -175,6 +187,18 @@ def _effective_config(args, target: Path):
         return None, f"配置加载失败：{exc}"
 
 
+def _parse_ignore_specs(specs) -> list[IgnoreRule]:
+    rules = []
+    for spec in specs:
+        if ":" not in spec:
+            raise ValueError(f"--ignore 需要 RULE:PATTERN 形式，收到 {spec!r}")
+        rule, pattern = spec.split(":", 1)
+        if not rule.strip() or not pattern.strip():
+            raise ValueError(f"--ignore 格式错误：{spec!r}")
+        rules.append(IgnoreRule(rule=rule.strip().upper(), path=pattern.strip()))
+    return rules
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -208,13 +232,29 @@ def main(argv: list[str] | None = None) -> int:
         base_dir = index.root if index.root.is_dir() else index.root.parent
         baseline_file = getattr(args, "baseline", None) or config.baseline
         baseline_keys = None
-        if baseline_file:
+        bootstrap = (
+            bool(baseline_file)
+            and bool(args.write_baseline)
+            and Path(baseline_file).resolve() == Path(args.write_baseline).resolve()
+            and not Path(baseline_file).exists()
+        )
+        if baseline_file and not bootstrap:
             try:
                 baseline_keys = load_baseline(baseline_file)
             except (OSError, ValueError) as exc:
                 print(f"错误：基线加载失败：{exc}", file=sys.stderr)
                 return 2
-        findings, suppression = filter_findings(findings, base_dir, baseline_keys)
+        ignore_specs = getattr(args, "ignore", None)
+        try:
+            ignore_rules = (
+                _parse_ignore_specs(ignore_specs) if ignore_specs else config.ignore
+            )
+        except ValueError as exc:
+            print(f"错误：{exc}", file=sys.stderr)
+            return 2
+        findings, suppression = filter_findings(
+            findings, base_dir, baseline_keys, ignore_rules
+        )
 
         min_severity = getattr(args, "min_severity", None) or config.min_severity
         min_rank = _SEVERITY_RANK[min_severity]

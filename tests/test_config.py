@@ -178,5 +178,33 @@ class SeverityFilterTest(unittest.TestCase):
         self.assertEqual({f["severity"] for f in payload["findings"]}, {"high"})
 
 
+class ConfigBaselineBootstrapTest(unittest.TestCase):
+    def test_config_baseline_missing_bootstraps_with_write_baseline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.py").write_text(MEDIUM_APP, encoding="utf-8")
+            (root / "pytaint.toml").write_text(
+                '[tool.pytaint]\nbaseline = "base.json"\n', encoding="utf-8"
+            )
+            code, out, err = run_cli(
+                "scan",
+                tmp,
+                "--format",
+                "json",
+                "--write-baseline",
+                str(root / "base.json"),
+            )
+            self.assertEqual(code, 0)  # medium + 默认 fail-on high
+            self.assertEqual(len(json.loads(out)["findings"]), 1)
+            self.assertIn("已写入基线", err)
+            self.assertTrue((root / "base.json").is_file())
+
+            code, out, _ = run_cli("scan", tmp, "--format", "json")
+            payload = json.loads(out)
+            self.assertEqual(code, 0)
+            self.assertEqual(payload["findings"], [])
+            self.assertEqual(payload["stats"]["suppressed"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

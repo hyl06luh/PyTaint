@@ -14,12 +14,14 @@
 from __future__ import annotations
 
 import json
+import fnmatch
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 __all__ = [
     "BASELINE_VERSION",
+    "IgnoreRule",
     "SuppressionStats",
     "parse_inline_ignores",
     "baseline_key",
@@ -40,10 +42,31 @@ _IGNORE_RE = re.compile(
 class SuppressionStats:
     inline: int = 0
     baseline: int = 0
+    ignored: int = 0
 
     @property
     def total(self) -> int:
-        return self.inline + self.baseline
+        return self.inline + self.baseline + self.ignored
+
+
+@dataclass(frozen=True)
+class IgnoreRule:
+    """规则级忽略：漏洞类型（``*`` 表示全部）+ 相对扫描根目录的路径 glob。"""
+
+    rule: str
+    path: str
+    reason: str = ""
+
+
+def _match_glob(rel_path: str, pattern: str) -> bool:
+    pat = pattern.strip().strip("/")
+    if not pat:
+        return False
+    if fnmatch.fnmatch(rel_path, pat):
+        return True
+    if "/" not in pat and pat in rel_path.split("/"):
+        return True
+    return False
 
 
 def parse_inline_ignores(text: str) -> dict[int, frozenset[str] | None]:
@@ -138,11 +161,14 @@ def filter_findings(
     findings,
     base_dir: Path,
     baseline_keys: set[str] | None = None,
+    ignore_rules: list[IgnoreRule] | None = None,
 ) -> tuple[list, SuppressionStats]:
     """应用内联忽略与基线；返回 (保留的发现, 统计)。"""
     keeps: list = []
     inline_suppressed = 0
     baseline_suppressed = 0
+    ignored_suppressed = 0
+    rules = list(ignore_rules or [])
     cache: dict[str, dict[int, frozenset[str] | None]] = {}
 
     for finding in findings:
@@ -171,6 +197,21 @@ def filter_findings(
         if baseline_keys and baseline_key(finding) in baseline_keys:
             baseline_suppressed += 1
             continue
+
+        ignored = False
+        for rule in rules:
+            if rule.rule != "*" and finding.vuln_type.upper() != rule.rule.upper():
+                continue
+            if _match_glob(finding.file, rule.path):
+                ignored = True
+                break
+        if ignored:
+            ignored_suppressed += 1
+            continue
         keeps.append(finding)
 
-    return keeps, SuppressionStats(inline=inline_suppressed, baseline=baseline_suppressed)
+    return keeps, SuppressionStats(
+        inline=inline_suppressed,
+        baseline=baseline_suppressed,
+        ignored=ignored_suppressed,
+    )

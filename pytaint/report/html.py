@@ -76,7 +76,7 @@ def render_html(index, findings, suppressed: int = 0) -> str:
         )
 
     suppressed_line = (
-        f"<p class=\"meta\">已抑制 {suppressed} 条（内联注释 / 基线）。</p>"
+        f"<p class=\"meta\">已抑制 {suppressed} 条（内联注释 / 基线 / 忽略规则）。</p>"
         if suppressed
         else ""
     )

@@ -564,11 +564,16 @@ def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel], list[
         return state, labels, names
     params = [*node.args.posonlyargs, *node.args.args]
     is_method = "." in cfg.function.qualname
+    decorators = getattr(cfg.function, "decorators", ()) or ()
+    # @staticmethod 的首参不接收实例/类：名为 self/cls 也应作为普通位置参数
+    is_static = any(
+        name.rsplit(".", 1)[-1] == "staticmethod" for name in decorators
+    )
     for param in params:
         # 方法接收者用独立符号标签建模（M9）：调用点 obj.m() 的接收者污点
         # 经摘要的 receiver_sinks / return_receiver 传播；普通函数里名为
         # self/cls 的参数仍按位置参与摘要，避免参数下标错位
-        if param.arg in ("self", "cls") and is_method:
+        if param.arg in ("self", "cls") and is_method and not is_static:
             receiver = TaintLabel(
                 site=f"{cfg.function.qualname}#self", kind=_RECEIVER_KIND
             )

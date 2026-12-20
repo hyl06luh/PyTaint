@@ -7,6 +7,8 @@
 - ``baseline``：基线文件（相对配置文件目录解析）；
 - ``fail-on``：high / medium / low / none（默认 high）；
 - ``min-severity``：low / medium / high（默认 low，报告过滤的下限）。
+- ``ignore``：忽略规则表数组（``[[tool.pytaint.ignore]]``：``rule`` 为漏洞类型
+  或 ``*``、``path`` 为相对扫描根的 glob、``reason`` 可选）。
 
 CLI 显式参数优先于配置；``--config FILE`` 指定配置文件，``--no-config`` 关闭自动发现。
 """
@@ -15,6 +17,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from pytaint.report.suppress import IgnoreRule
 
 try:  # Python 3.11+
     import tomllib
@@ -30,7 +34,14 @@ __all__ = [
 
 CONFIG_FILENAME = "pytaint.toml"
 
-_KNOWN_KEYS = {"exclude", "rules", "baseline", "fail-on", "min-severity"}
+_KNOWN_KEYS = {
+    "exclude",
+    "rules",
+    "baseline",
+    "fail-on",
+    "min-severity",
+    "ignore",
+}
 _FAIL_LEVELS = {"high", "medium", "low", "none"}
 _SEVERITIES = {"high", "medium", "low"}
 
@@ -42,6 +53,7 @@ class ScanConfig:
     baseline: str | None = None
     fail_on: str = "high"
     min_severity: str = "low"
+    ignore: list[IgnoreRule] = field(default_factory=list)
     source: Path | None = None
 
 
@@ -116,5 +128,38 @@ def load_config(path: str | Path) -> ScanConfig:
         if value not in _SEVERITIES:
             raise ValueError(f"{config_path}: min-severity 必须是 {sorted(_SEVERITIES)}")
         config.min_severity = value
+
+    if "ignore" in table:
+        raw_rules = table["ignore"]
+        if not isinstance(raw_rules, list):
+            raise ValueError(
+                f"{config_path}: ignore 必须是表数组（[[tool.pytaint.ignore]]）"
+            )
+        rules: list[IgnoreRule] = []
+        for index, item in enumerate(raw_rules):
+            if not isinstance(item, dict):
+                raise ValueError(f"{config_path}: ignore[{index}] 必须是表")
+            unknown_item = set(item) - {"rule", "path", "reason"}
+            if unknown_item:
+                raise ValueError(
+                    f"{config_path}: ignore[{index}] 含未知键 {sorted(unknown_item)}"
+                )
+            rule = item.get("rule", "*")
+            path = item.get("path")
+            reason = item.get("reason", "")
+            if not isinstance(rule, str) or not rule.strip():
+                raise ValueError(f"{config_path}: ignore[{index}].rule 必须是非空字符串")
+            if not isinstance(path, str) or not path.strip():
+                raise ValueError(f"{config_path}: ignore[{index}].path 必须是非空字符串")
+            if not isinstance(reason, str):
+                raise ValueError(f"{config_path}: ignore[{index}].reason 必须是字符串")
+            rules.append(
+                IgnoreRule(
+                    rule=rule.strip().upper(),
+                    path=path.strip(),
+                    reason=reason.strip(),
+                )
+            )
+        config.ignore = rules
 
     return config

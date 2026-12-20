@@ -61,7 +61,7 @@ def render_scan(index: ProjectIndex, findings, fmt: str = "text", suppressed: in
         for route in routes:
             lines.append(f"  - {route.path} -> {route.view}（{route.file}:{route.lineno}）")
     if suppressed:
-        lines.append(f"已抑制 {suppressed} 条（内联注释/基线）")
+        lines.append(f"已抑制 {suppressed} 条（内联注释/基线/忽略规则）")
     lines.append(f"发现 {len(findings)} 条疑似污点路径:")
     for finding in findings:
         lines.append(
