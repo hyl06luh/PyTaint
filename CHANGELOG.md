@@ -4,6 +4,15 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.8.1] - 2026-12-22
+
+文档与交付调整。
+
+### Changed
+
+- 移除演示材料：删除 `docs/demo.md` 与 `scripts/demo.py`，并清理 README / CHANGELOG / design / devlog / CONTRIBUTING 中与演示、录屏相关的表述。
+- README 与 `docs/report.md` 补充完整的使用说明（安装、扫描各格式、CFG、规则、过滤与 CI 门禁、评测复现）。
+
 ## [0.8.0] - 2026-12-22
 
 真实项目泛化验证 + Web 入口覆盖扩展（M13）。
@@ -158,8 +167,6 @@
 
 #### Added
 
-- `docs/demo.md`：5 分钟演示脚本（扫描 → 发现与 hop 链 → SARIF → CFG → 自定义规则 → 评测）；
-- `scripts/demo.py`：可执行的演示驱动，串联扫描、JSON/SARIF 摘要、CFG 与评测；
 - 发布说明与公开仓库检查清单（LICENSE、`.gitignore`、无敏感信息、本地路径脱敏）。
 
 #### Changed

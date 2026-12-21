@@ -6,7 +6,7 @@
 
 - 主分支 `main`；里程碑功能在 `feat/m1-cfg` 这类分支上开发，自测通过后合入。
 - 提交信息用 Conventional Commits 前缀：`feat` / `fix` / `docs` / `test` / `refactor` / `chore`。
-- 每个里程碑合入后在 `main` 打 tag：`m0-skeleton`、`m1-frontend` …… 最终发布 `v0.8.0`（当前发布）。
+- 每个里程碑合入后在 `main` 打 tag：`m0-skeleton`、`m1-frontend` …… 最终发布 `v0.8.1`（当前发布）。
 - 一个 commit 只做一件事；不要把文档更新和算法修改混在同一个 commit 里。
 
 ## 2. 代码质量要求
@@ -31,7 +31,6 @@
 | `docs/configuration.md` | 配置字段、默认值或优先级变化 | 与 `pytaint/config.py` 校验和 CLI 合并逻辑一致 |
 | `docs/rules.md` | 规则 schema 或默认规则变化 | 与 `pytaint/data/rules/*.yaml` 和加载器校验保持一致 |
 | `docs/evaluation.md` | 数据集、指标或评测结果变化 | 数字与 `benchmarks/results/summary.json` 一致 |
-| `docs/demo.md` | 用法、输出或演示流程变化 | 演示命令与 `scripts/demo.py` 的实际输出一致 |
 | 代码 docstring | 新增公开 API | 与实现一致，不写空泛描述 |
 
 “文档落后于代码”视为未完成该里程碑。

@@ -2,7 +2,7 @@
 
 > 题目：PyTaint —— 面向 Python Web（Flask / Django）的静态污点分析器
 > 课程：软件分析技术（Lab 自选项目）
-> 版本：0.8.0（2026-12-22）
+> 版本：0.8.1（2026-12-22）
 > 仓库：<https://github.com/hyl06luh/PyTaint>
 
 ## 1. 问题与目标
@@ -54,7 +54,7 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 | M12 | 0.7.0 | 容器字面量结构与解包赋值精度（先求值后写目标） |
 | M13 | 0.8.0 | 真实项目泛化验证 + Web 入口覆盖扩展（call source、请求属性、路由参数） |
 
-工程化：138→147 个 pytest 用例（另 45 个 subtests）、`pyflakes` 0 告警、GitHub Actions（Python 3.10/3.11/3.12 测试 + 示例冒烟 + SARIF 校验 + 评测门禁）、`scripts/demo.py` 演示驱动、MIT LICENSE、公开仓库与 `v0.1.0`–`v0.8.0` release tags。
+工程化：138→147 个 pytest 用例（另 45 个 subtests）、`pyflakes` 0 告警、GitHub Actions（Python 3.10/3.11/3.12 测试 + 示例冒烟 + SARIF 校验 + 评测门禁）、MIT LICENSE、公开仓库与 `v0.1.0`–`v0.8.0` release tags。
 
 ## 4. 评测结果
 
@@ -95,14 +95,60 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 - 无路径可行性判定（SMT）；不做上下文敏感。
 - 基线按 (文件, 行, 类型, sink, source_kind) 精确匹配，行号变化会使条目失效。
 
-## 6. 复现方式
+## 6. 使用与复现
+
+### 6.1 安装
+
+```bash
+python -m pip install -e .
+```
+
+### 6.2 基本使用：扫描并查看报告
+
+```bash
+pytaint scan examples/vuln_flask                 # 文本报告，含 source → sink 的 hop 链
+pytaint scan examples/vuln_flask --format json    # 机器可读 JSON
+pytaint scan examples/vuln_flask --format sarif --exit-zero > pytaint.sarif   # GitHub Code Scanning
+pytaint scan examples/vuln_flask --format html --exit-zero > report.html      # 单文件 HTML
+```
+
+### 6.3 查看 CFG 与规则
+
+```bash
+pytaint cfg examples/vuln_flask --function ping
+pytaint cfg examples/vuln_flask --dot --out cfg.dot
+pytaint rules                                      # 当前 source / sink / sanitizer
+pytaint rules --format json
+pytaint scan ./app --rules ./my-rules.yaml         # 在默认规则上追加/覆盖
+```
+
+### 6.4 过滤与 CI 门禁
+
+```bash
+pytaint scan ./project --exclude "tests/*" --exclude venv
+pytaint scan ./project --min-severity high
+pytaint scan ./project --fail-on medium            # 达到阈值返回 1
+pytaint scan ./project --write-baseline pytaint-baseline.json
+pytaint scan ./project --baseline pytaint-baseline.json
+pytaint scan ./project --ignore "SQLI:legacy/*" --ignore "*:tests/*"
+```
+
+项目配置 `pytaint.toml`（也可 `--config` 指定、`--no-config` 关闭）：
+
+```toml
+[tool.pytaint]
+exclude = ["tests/*"]
+fail-on = "medium"
+baseline = "pytaint-baseline.json"
+```
+
+### 6.5 复现测试与评测
 
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest -o addopts= -q
 pytaint scan examples/vuln_flask
 python benchmarks/evaluate.py --ablation --baselines
-python scripts/demo.py
 ```
 
 更多文档：`docs/design.md`（算法设计）、`docs/supported.md`（支持矩阵与近似口径）、`docs/evaluation.md`（评测方法与数据）、`docs/devlog.md`（里程碑决策记录）、`docs/rules.md`（规则 YAML 参考）、`docs/configuration.md`（`pytaint.toml`）。

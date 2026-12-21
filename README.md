@@ -6,7 +6,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**当前版本 0.8.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
+**当前版本 0.8.1**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M3 | 调用图 + 函数摘要（过程间） | 已完成 |
 | M4 | 规则 YAML、Django 路由、hop 链、SARIF | 已完成 |
 | M5 | 40 用例标注集 + 消融 + 基线对比 | 已完成 |
-| M6 | 文档、demo、release、公开仓库 | 已完成 |
+| M6 | 文档、release、公开仓库 | 已完成 |
 | M7 | 抑制与基线、fail-on、HTML 报告、rules 子命令、DESER 规则 | 已完成 |
 | M8 | 项目配置 `pytaint.toml`、路径排除、严重级过滤 | 已完成 |
 | M9 | 方法接收者（`self`）污点摘要 | 已完成 |
@@ -95,7 +95,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.8.0 — Python Web 污点分析器
+PyTaint 0.8.1 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -152,14 +152,6 @@ python -m pytest
 pytaint scan examples/vuln_flask --format json
 ```
 
-## 演示
-
-```bash
-python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG → 自定义规则 → 评测
-```
-
-5 分钟录屏脚本与讲解要点见 [docs/demo.md](docs/demo.md)。
-
 ## 文档
 
 | 文档 | 内容 |
@@ -171,7 +163,6 @@ python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG
 | [docs/configuration.md](docs/configuration.md) | `pytaint.toml` 字段、优先级与处理顺序 |
 | [docs/evaluation.md](docs/evaluation.md) | 评测方法、40 用例构成、消融与基线结果 |
 | [docs/report.md](docs/report.md) | 课程实践报告（背景、方法、评测与局限汇总） |
-| [docs/demo.md](docs/demo.md) | 5 分钟演示脚本与录制检查清单 |
 | [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 提交、测试与文档同步规范 |
 
