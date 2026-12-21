@@ -517,6 +517,237 @@ class ReceiverTaintTest(unittest.TestCase):
         self.assertEqual(findings[0].vuln_type, "CMDI")
 
 
+class FieldSensitivityTest(unittest.TestCase):
+    def test_sibling_attributes_are_isolated(self):
+        source = """
+            import os
+            from flask import request
+
+            class Holder:
+                pass
+
+            def h():
+                obj = Holder()
+                obj.safe = "ok"
+                obj.cmd = request.args.get("c")
+                os.system(obj.safe)
+                os.system(obj.cmd)
+            """
+        findings = analyze_source(source)
+        # M11：写 obj.cmd 不再污染 obj.safe，只有 cmd 行报告
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(obj.cmd)"))
+
+    def test_constant_subscripts_are_isolated(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                data = {}
+                data["safe"] = "ok"
+                data["cmd"] = request.args.get("c")
+                os.system(data["safe"])
+                os.system(data["cmd"])
+            """
+        )
+        # 常量下标同样按访问路径区分；仅 cmd 键触发
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_attribute_reassignment_kills_taint(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Holder:
+                pass
+
+            def h():
+                obj = Holder()
+                obj.cmd = request.args.get("c")
+                obj.cmd = "ls"
+                os.system(obj.cmd)
+            """
+        )
+        # 访问路径级强更新：常量赋值 kill 该字段污点
+        self.assertEqual(findings, [])
+
+    def test_rebinding_base_clears_field_paths(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Holder:
+                pass
+
+            def h():
+                obj = Holder()
+                obj.cmd = request.args.get("c")
+                obj = Holder()
+                os.system(obj.cmd)
+            """
+        )
+        # 重绑变量后旧对象的字段路径不再可达
+        self.assertEqual(findings, [])
+
+    def test_whole_object_read_includes_field_taint(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                data = {}
+                data["cmd"] = request.args.get("c")
+                payload = data
+                os.system(payload)
+            """
+        )
+        # soundness 兜底：读整个对象时包含其字段污点
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_dynamic_subscript_falls_back_to_container_approximation(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h(i):
+                data = {}
+                data[i] = request.args.get("c")
+                os.system(data["whatever"])
+            """
+        )
+        # 动态下标无法定位字段：退回容器级近似（合并到基础变量），宁误报不漏报
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_source_attribute_subscript_is_supported(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args["q"]
+                os.system(q)
+            """
+        )
+        # 字段敏感读取不破坏以 source 属性为根的下标链
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("request.args", findings[0].source_kind)
+
+    def test_augmented_attribute_assignment_keeps_taint(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Holder:
+                pass
+
+            def h():
+                obj = Holder()
+                obj.cmd = request.args.get("c")
+                obj.cmd += " --flag"
+                os.system(obj.cmd)
+            """
+        )
+        # `obj.cmd += ...` 必须保留该字段既有污点
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_del_field_clears_taint(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Holder:
+                pass
+
+            def h():
+                obj = Holder()
+                obj.cmd = request.args.get("c")
+                del obj.cmd
+                os.system(obj.cmd)
+            """
+        )
+        self.assertEqual(findings, [])
+
+    def test_nested_attribute_paths_are_isolated(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Inner:
+                pass
+
+            class Outer:
+                pass
+
+            def h():
+                outer = Outer()
+                outer.inner = Inner()
+                outer.inner.safe = "ok"
+                outer.inner.cmd = request.args.get("c")
+                os.system(outer.inner.safe)
+                os.system(outer.inner.cmd)
+            """
+        )
+        # 多级属性路径按完整路径区分
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_field_taint_flows_through_internal_call(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def leaker(data):
+                os.system(data["cmd"])
+
+            def h():
+                payload = {}
+                payload["safe"] = "ok"
+                payload["cmd"] = request.args.get("c")
+                leaker(payload["safe"])
+                leaker(payload["cmd"])
+            """
+        )
+        # 传字段作为实参：只有受污染字段触发 callee 内 sink
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("(leaker)", findings[0].flow)
+
+    def test_self_attributes_are_isolated_within_method(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            class Runner:
+                def run(self):
+                    self.safe = "ok"
+                    self.cmd = request.args.get("c")
+                    os.system(self.safe)
+                    os.system(self.cmd)
+            """
+        )
+        # 具体 source 落到 self.cmd 路径：方法内 self.safe 不再被连带污染
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+
 class DeserRuleTest(unittest.TestCase):
     def test_pickle_loads_on_request_data(self):
         findings = analyze_source(

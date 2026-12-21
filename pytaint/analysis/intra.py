@@ -5,7 +5,9 @@ worklist 迭代到不动点。语义要点：
 
 - 函数参数视为未污染（污点只来自 HTTP 请求对象）；
 - 对简单变量的赋值是强更新（净化赋值会 kill 污点）；
-- 对属性/下标目标的赋值合并到最左侧基础变量（容器级保守近似）；
+- 属性与常量下标按访问路径区分（M11 字段敏感）：写 ``obj.a`` 只更新
+  ``obj.a``，不影响兄弟字段；动态下标（``x[i]``）退回容器级近似，
+  合并到最左侧基础变量；
 - 净化函数调用返回干净值（kill）；其余调用把“接收者 + 实参”的污点
   传播给返回值（保守：``len(x)`` 也视为可能携带污点）；
 - sink 只检查声明的敏感参数位置（如 ``execute`` 只看 SQL 字符串），
@@ -102,6 +104,28 @@ class _State:
             ):
                 self.paths[label] = chain  # 保留更长的链，保证报告信息量
 
+    def read_path(self, path: str) -> TaintSet:
+        """读取访问路径：自身 ∪ 后代（读整个对象含字段）∪ 祖先直接污点。"""
+        result: TaintSet = EMPTY_TAINT
+        for key, labels in self.vars.items():
+            if _is_prefix(path, key) or _is_prefix(key, path):
+                result |= labels
+        return result
+
+    def write_path(self, path: str, taint: TaintSet) -> None:
+        """强更新访问路径：替换路径并清除其后代，兄弟路径与祖先直接污点保留。"""
+        for key in [item for item in self.vars if _is_descendant(item, path)]:
+            del self.vars[key]
+        if taint:
+            self.vars[path] = taint
+        else:
+            self.vars.pop(path, None)
+
+    def delete_path(self, path: str) -> None:
+        """删除访问路径及其后代（``del x`` / ``del x.a``）。"""
+        for key in [item for item in self.vars if _is_prefix(path, item)]:
+            del self.vars[key]
+
     def __eq__(self, other: object) -> bool:
         return isinstance(other, _State) and self.vars == other.vars
 
@@ -157,6 +181,49 @@ def _base_name(node: ast.AST) -> str | None:
     return None
 
 
+def _const_key(node: ast.AST) -> str | None:
+    """常量下标键的规范文本（字符串/整数），非常量下标返回 None。"""
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, str):
+            return repr(node.value)
+        if isinstance(node.value, int) and not isinstance(node.value, bool):
+            return repr(node.value)
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, ast.USub)
+        and isinstance(node.operand, ast.Constant)
+        and isinstance(node.operand.value, int)
+        and not isinstance(node.operand.value, bool)
+    ):
+        return repr(-node.operand.value)
+    return None
+
+
+def _access_path(node: ast.AST) -> str | None:
+    """把 Name / Attribute / 常量下标表达式转换为访问路径；无法定名返回 None。"""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        base = _access_path(node.value)
+        return f"{base}.{node.attr}" if base is not None else None
+    if isinstance(node, ast.Subscript):
+        base = _access_path(node.value)
+        key = _const_key(node.slice)
+        if base is None or key is None:
+            return None
+        return f"{base}[{key}]"
+    return None
+
+
+def _is_prefix(short: str, key: str) -> bool:
+    """``short`` 是否为 ``key`` 的访问路径前缀（同路径或祖先路径）。"""
+    return key == short or key.startswith((short + ".", short + "["))
+
+
+def _is_descendant(key: str, path: str) -> bool:
+    return key.startswith((path + ".", path + "["))
+
+
 def _is_direct_callable(node: ast.AST) -> bool:
     """只有“直接可调用形式”才按项目内函数解析。
 
@@ -195,7 +262,8 @@ def _assign_target(
 ) -> None:
     site = ctx.site(lineno)
     if isinstance(target, ast.Name):
-        state.vars[target.id] = taint  # 强更新：净化赋值会 kill
+        # 强更新：净化赋值会 kill；重绑变量时旧对象的字段路径一并清除
+        state.write_path(target.id, taint)
         if taint:
             _record_paths(state, taint, site)
     elif isinstance(target, (ast.Tuple, ast.List)):
@@ -204,13 +272,37 @@ def _assign_target(
     elif isinstance(target, ast.Starred):
         _assign_target(target.value, taint, state, ctx, lineno)
     elif isinstance(target, (ast.Attribute, ast.Subscript)):
-        base = _base_name(target)
-        if base is None:
-            return
-        # 容器级保守近似：写字段视为污染基础变量；已有污点不会被清理
-        state.vars[base] = state.vars.get(base, EMPTY_TAINT) | taint
+        path = _access_path(target)
+        if path is not None:
+            # M11 字段敏感：属性/常量下标按访问路径强更新，兄弟字段不受影响
+            state.write_path(path, taint)
+        else:
+            base = _base_name(target)
+            if base is None:
+                return
+            # 动态下标（如 x[i]）：无法定位字段，退回容器级保守近似
+            state.vars[base] = state.vars.get(base, EMPTY_TAINT) | taint
         if taint:
             _record_paths(state, taint, site)
+
+
+def _source_attr_taint(node: ast.AST, ctx: _Context, lineno: int) -> TaintSet:
+    """沿属性/下标链识别 source 属性标签（不读取变量状态）。
+
+    字段敏感读取只查访问路径；``request.args["q"]`` 这类以 source 属性为
+    根的下标/属性链仍需显式识别 source，否则会漏报。
+    """
+    result: TaintSet = EMPTY_TAINT
+    while isinstance(node, (ast.Attribute, ast.Subscript)):
+        if isinstance(node, ast.Attribute):
+            orig = _dotted(node)
+            resolved = _resolve(orig, ctx.aliases)
+            if resolved and ctx.rules.is_source_attr(resolved):
+                result |= {_label(ctx, lineno, orig or resolved)}
+            node = node.value
+        else:
+            node = node.value
+    return result
 
 
 def _expr_taint(
@@ -223,18 +315,27 @@ def _expr_taint(
         return EMPTY_TAINT
     if isinstance(expr, ast.Name):
         if isinstance(expr.ctx, ast.Load):
-            return state.vars.get(expr.id, EMPTY_TAINT)
+            return state.read_path(expr.id)
         return EMPTY_TAINT
     if isinstance(expr, ast.Attribute):
-        result: TaintSet = EMPTY_TAINT
-        orig = _dotted(expr)
-        resolved = _resolve(orig, ctx.aliases)
-        if resolved and ctx.rules.is_source_attr(resolved):
-            # 标签 kind 保留用户书写形式（显示友好），匹配用解析后的名字
-            result |= {_label(ctx, lineno, orig or resolved)}
-        if expr.value is not None:
+        # 标签 kind 保留用户书写形式（显示友好），匹配用解析后的名字
+        result: TaintSet = _source_attr_taint(expr, ctx, lineno)
+        path = _access_path(expr)
+        if path is not None:
+            result |= state.read_path(path)
+        elif expr.value is not None:
+            # 无法静态定名（如 foo().bar）：退回对接收者表达式求值
             result |= _expr_taint(expr.value, state, ctx, lineno)
         return result
+    if isinstance(expr, ast.Subscript):
+        index_taint = _expr_taint(expr.slice, state, ctx, lineno)
+        path = _access_path(expr)
+        if path is not None:
+            return state.read_path(path) | index_taint | _source_attr_taint(
+                expr.value, ctx, lineno
+            )
+        # 动态下标：无法定位字段，读取整个基础变量（容器级近似）
+        return _expr_taint(expr.value, state, ctx, lineno) | index_taint
     if isinstance(expr, ast.Call):
         return _call_taint(expr, state, ctx, lineno)
     if isinstance(expr, ast.NamedExpr):
@@ -286,7 +387,7 @@ def _call_taint(call: ast.Call, state: _State, ctx: _Context, lineno: int) -> Ta
     if isinstance(call.func, ast.Attribute):
         result |= _expr_taint(call.func.value, state, ctx, lineno)
     elif isinstance(call.func, ast.Name):
-        result |= state.vars.get(call.func.id, EMPTY_TAINT)
+        result |= state.read_path(call.func.id)
     for arg in call.args:
         result |= _expr_taint(arg, state, ctx, lineno)
     for keyword in call.keywords:
@@ -516,10 +617,12 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
             _assign_target(target, taint, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.AugAssign):
         taint = _expr_taint(stmt.value, state, ctx, stmt.lineno)
-        if isinstance(stmt.target, ast.Name):
-            current = state.vars.get(stmt.target.id, EMPTY_TAINT)
+        target_path = _access_path(stmt.target)
+        if target_path is not None:
+            current = state.read_path(target_path)
             _assign_target(stmt.target, current | taint, state, ctx, stmt.lineno)
         else:
+            # 动态下标：容器级近似下基础变量的既有污点保留
             _assign_target(stmt.target, taint, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
         taint = _expr_taint(stmt.value, state, ctx, stmt.lineno)
@@ -547,8 +650,12 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
                 _assign_target(item.optional_vars, taint, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.Delete):
         for target in stmt.targets:
-            if isinstance(target, ast.Name):
-                state.vars.pop(target.id, None)
+            path = _access_path(target)
+            if path is None:
+                base = _base_name(target)
+                path = base
+            if path is not None:
+                state.delete_path(path)
     elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
         _apply_import(stmt, ctx)
     # Pass / match / 嵌套定义等：不产生污点事实
