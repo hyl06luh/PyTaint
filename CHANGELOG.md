@@ -4,6 +4,30 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.8.0] - 2026-12-22
+
+真实项目泛化验证 + Web 入口覆盖扩展（M13）。
+
+### Added
+
+- 规则 source 支持 `match: call`：`RuleSet` 新增 `source_calls`，`is_source_call` 命中显式 call 型 source 或 source 容器方法（`request.args.get`）；`pytaint rules`（text/json）输出 `source_calls`。
+- 默认 source 扩展：Flask `request.url`、`request.path`、`request.full_path`、`request.query_string`（attr）与 `request.get_json`、`request.get_data`（call）；Django `request.FILES`（attr）与 `request.get_full_path`（call）。
+- 路由路径参数作为 source：`parser.route_param_names` 解析 `<name>`/`<int:name>`/`<any(a,b):name>`/`(?P<name>...)`；Flask 按（文件, 视图 qualname）、Django 按视图名字末段匹配；`int`/`float`/`uuid`/`any` 转换器不播种；标签 `request.view_args.<name>`。
+- 真实项目泛化验证（`docs/evaluation.md` 第 6 节）：`we45/Vulnerable-Flask-App` 2 条（SQLI+XSS）、`fportantier/vulpy bad/` 7 条 SQLI、`vulpy good/` 0 误报、`jasonhinds13/hackable` 2 条 SQLI；`lokori/flask-vuln`（Python 2）记为解析错误。
+- Semgrep 基线（1.190.0）纳入 `benchmarks/evaluate.py --baselines`：case 级 9 TP / 2 FP / 19 FN（P=0.818，R=0.321），结果见 `docs/evaluation.md` 3.3 与 `benchmarks/results/`。
+- 课程实践报告 `docs/report.md`（背景、方法、评测与局限汇总）。
+- 测试新增 9 个（入口覆盖 7、规则加载 2），合计 147 个（另 45 个 subtests）全部通过。
+
+### Changed
+
+- `docs/rules.md`：source 支持 `attr`（缺省）与 `call`，补充 source 两种形式说明与校验口径；
+- `docs/supported.md` / `README.md` / `docs/design.md`（第 16 节）同步 M13 入口覆盖与真实项目验证口径。
+
+### Notes
+
+- 40 用例评测 P/R/F1 仍为 1.000；`pyflakes` 0 告警。
+- 真实靶场仅用于泛化验证，不参与调参。
+
 ## [0.7.0] - 2026-12-21
 
 字段敏感延伸（M12）：容器字面量结构与解包赋值精度，附带一轮复检修复。

@@ -7,7 +7,7 @@
     "precision": 1.0,
     "recall": 1.0,
     "f1": 1.0,
-    "seconds": 0.055
+    "seconds": 0.0648
   },
   "by_type": {
     "CMDI": {
@@ -52,6 +52,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -68,6 +71,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -84,6 +90,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -100,6 +109,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -116,6 +128,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -132,6 +147,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -148,6 +166,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -164,6 +185,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -180,6 +204,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -196,6 +223,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -212,6 +242,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -228,6 +261,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -236,6 +270,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -244,6 +279,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -252,6 +288,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -260,6 +297,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -268,6 +306,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -276,6 +315,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -284,6 +324,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -292,6 +333,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -300,6 +342,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -308,6 +351,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -316,6 +360,7 @@
       "tp": 0,
       "fp": 0,
       "fn": 0,
+      "matched": [],
       "expected_vulnerable": false,
       "findings": []
     },
@@ -324,6 +369,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -340,6 +388,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -356,6 +407,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -372,6 +426,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -388,6 +445,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -404,6 +464,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -420,6 +483,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -436,6 +502,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -452,6 +521,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -468,6 +540,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -484,6 +559,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -500,6 +578,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -516,6 +597,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -532,6 +616,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -548,6 +635,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -564,6 +654,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -580,6 +673,9 @@
       "tp": 1,
       "fp": 0,
       "fn": 0,
+      "matched": [
+        0
+      ],
       "expected_vulnerable": true,
       "findings": [
         {
@@ -600,7 +696,7 @@
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
-      "seconds": 0.0397
+      "seconds": 0.0484
     },
     "no_sanitizer": {
       "tp": 28,
@@ -609,7 +705,7 @@
       "precision": 0.8485,
       "recall": 1.0,
       "f1": 0.918,
-      "seconds": 0.0418
+      "seconds": 0.0608
     },
     "no_interprocedural": {
       "tp": 20,
@@ -618,7 +714,7 @@
       "precision": 1.0,
       "recall": 0.7143,
       "f1": 0.8333,
-      "seconds": 0.0388
+      "seconds": 0.0544
     }
   },
   "baselines": {
@@ -631,7 +727,12 @@
       "recall": 0.75
     },
     "semgrep": {
-      "available": false
+      "available": true,
+      "case_tp": 9,
+      "case_fp": 2,
+      "case_fn": 19,
+      "precision": 0.8182,
+      "recall": 0.3214
     }
   }
 }

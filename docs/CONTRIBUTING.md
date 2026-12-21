@@ -6,7 +6,7 @@
 
 - 主分支 `main`；里程碑功能在 `feat/m1-cfg` 这类分支上开发，自测通过后合入。
 - 提交信息用 Conventional Commits 前缀：`feat` / `fix` / `docs` / `test` / `refactor` / `chore`。
-- 每个里程碑合入后在 `main` 打 tag：`m0-skeleton`、`m1-frontend` …… 最终发布 `v0.7.0`（当前发布）。
+- 每个里程碑合入后在 `main` 打 tag：`m0-skeleton`、`m1-frontend` …… 最终发布 `v0.8.0`（当前发布）。
 - 一个 commit 只做一件事；不要把文档更新和算法修改混在同一个 commit 里。
 
 ## 2. 代码质量要求

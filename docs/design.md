@@ -266,9 +266,9 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - `@staticmethod` 首参名为 `self/cls` 时不再按接收者建模（按普通位置参数，`FunctionInfo.decorators` 判定）；
 - 配置 `baseline` 指向尚不存在的文件且本次 `--write-baseline` 目标相同时，跳过加载、引导创建（避免首次写基线失败）。
 
-## 13. 规划中的工作（M13+）
+## 13. 规划中的工作（M14+）
 
-- 可选增量：上下文敏感、SMT 路径可行性、真实项目泛化验证；
+- 可选增量：上下文敏感、SMT 路径可行性、更多真实项目/框架泛化验证；
 - 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
 - 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值。
 
@@ -316,3 +316,21 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 
 - 继续细化抽象域：把“聚合值的构造”视为多个存储位置的同时定义，对应到达定值分析里对聚合/结构体字段的逐字段定义与 kill；
 - 解包赋值“右侧先全部求值再写目标”对应赋值语句的求值顺序（值语义），不是实现细节而是正确性前提。
+
+## 16. 已实现：Web 入口覆盖扩展与真实项目验证（M13）
+
+### 16.1 source 规则支持 call 型
+
+- `RuleSet` 新增 `source_calls`（`match: call` 的 source）；`is_source_call(dotted)` = 命中 `source_calls`（点分后缀匹配）或“前缀为 source 属性”（`request.args.get` 这类容器方法调用，兼容 M2 语义）；
+- 默认规则新增：`request.url`、`request.path`、`request.full_path`、`request.query_string`（attr）；`request.get_json`、`request.get_data`（call）；Django `request.FILES`（attr）、`request.get_full_path`（call）；
+- `pytaint rules` 文本/JSON 输出新增 `source_calls` 列表，加载器对 source 的 `match` 严格校验（仅 `attr` / `call`，缺省 `attr`）。
+
+### 16.2 路由路径参数作为 source
+
+- `frontend/parser.py` 新增 `route_param_names(path)`：解析 `<name>`、`<int:name>`、`<any(a,b):name>`、Django `(?P<name>...)`；`<dynamic>` 占位不产生参数；`int`/`float`/`uuid`/`any` 转换器把取值约束为数字/UUID/固定候选，不播种为字符串污点源；
+- `analysis/intra.py` 的 `_route_param_sources(index, cfgs)`：Flask 路由按（文件, 视图 qualname）匹配函数；Django 按 `view` 字符串名字末段匹配（不解析 `include()`）；为每个路由参数生成具体标签 `TaintLabel(site=路由文件:行, kind="request.view_args.<name>")`；
+- `_param_seed_state(cfg, route_params)` 将路由标签与符号参数标签（`param#i`）并集播种：函数内直达 sink 会产出具发现，经项目内调用也会按摘要传播，同时不破坏原有参数摘要语义。
+
+### 16.3 真实项目泛化验证
+
+在 4 个公开小型 Flask 靶场（及 1 个 Python 2 样本）上运行 `pytaint scan`，结果见 `docs/evaluation.md` 第 6 节：`vulpy/good`（修复版）0 误报、`vulpy/bad` 7 条 SQLI、`we45` 2 条（SQLI + 页面模板注入）、`hackable` 2 条 SQLI；Python 2 样本按预期记为解析错误。泛化验证暴露并修复的覆盖缺口：`request.get_json()` 方法调用 source、`request.url` 属性 source、路由路径参数 source。

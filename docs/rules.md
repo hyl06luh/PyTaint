@@ -8,9 +8,11 @@ source / sink / sanitizer 由 YAML 声明。默认规则随包分发（`pytaint/
 version: 1
 framework: flask        # 仅用于说明，不参与匹配
 
-sources:                # 匹配方式仅支持 attr（属性读取）
+sources:                # match: attr（属性读取，缺省）或 call（方法调用，M13）
   - match: attr
     name: request.args
+  - match: call
+    name: request.get_json   # 直接调用 request.get_json() 视为 source
 
 sinks:                  # 匹配方式仅支持 call（函数/方法调用）
   - match: call
@@ -36,7 +38,13 @@ sanitizers:             # 匹配方式仅支持 call
 - `version` 必须为 1；
 - `sink` 必须同时给出 `severity`（high/medium/low）与 `cwe`；
 - `name` 不能为空；`positions` 必须是非负整数列表；
-- `match` 只能是 `attr`（sources）或 `call`（sinks/sanitizers）。
+- `match` 只能是 `attr` / `call`（sources，缺省 `attr`）或 `call`（sinks/sanitizers）。
+
+## source 的两种形式（M13）
+
+- `match: attr`：属性读取即产生污点，如 `request.args`；该属性上的任意方法调用（`request.args.get`）也视为 source；
+- `match: call`：调用本身即产生污点，如 `request.get_json`、`request.get_data`；匹配用解析后的点分名（`flask.request.get_json` 命中 `request.get_json`）；
+- 默认规则另覆盖 `request.url/path/full_path/query_string`、Django `request.FILES`、`request.get_full_path()`；路由路径参数（`/user/<name>`）由分析器播种为 `request.view_args.<name>`，不受规则文件控制。
 
 ## 扩展示例
 

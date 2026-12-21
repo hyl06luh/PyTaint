@@ -522,3 +522,53 @@
 - 可选：上下文敏感、SMT 路径可行性、真实项目泛化验证；
 - 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
 - 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值。
+
+## M13 — 真实项目泛化验证 + Web 入口覆盖扩展（0.8.0，2026-12-22）
+
+### 目标与结果
+
+补齐“真实开源靶场泛化验证”和“Semgrep 基线”两个评测缺口；在真实项目上发现并修复入口覆盖漏洞。结果：在 4 个公开小型 Flask 靶场上完成扫描验证（其中 vulpy 的 good 修复版 0 误报）；修复 3 类真实入口缺口（`request.get_json()` 方法调用、`request.url` 等请求属性、Flask/Django 路由路径参数）；147 个测试（另 45 个 subtests）全部通过；40 用例评测 P/R/F1 = 1.000。
+
+### 真实项目验证数据
+
+| 项目 | 文件/函数/路由 | 发现数 | 结果说明 |
+| --- | --- | --- | --- |
+| `we45/Vulnerable-Flask-App`（master，3 个 .py） | 3 / 19 / 11 | 2 | SQLI `app.py:265`（`db.engine.execute`，`request.json → %` 拼接）；XSS `app.py:114`（`render_template_string`，`request.url → %` 模板） |
+| `fportantier/vulpy` `bad/`（18 个 .py） | 18 / 41 / 16 | 7 | 全部为 `libuser.py` 的 SQLI（12/25/53 行）：`request.form.get` 6 条 + `request.get_json → keygen → login` 1 条 |
+| `fportantier/vulpy` `good/`（修复版，17 个 .py） | 17 / 45 / 19 | 0 | 与 bad 对照：修复版没有误报 |
+| `JasonHinds13/hackable`（1 个 .py） | 1 / 10 / 6 | 2 | SQLI `main.py:25`（`request.json`）、`main.py:56`（路由参数 `<item>`） |
+| `lokori/flask-vuln`（master，1 个 .py） | 0 / 0 / 0 | 0 | Python 2 语法（`print name, attrs`）→ 记为 1 条解析错误，不中断扫描 |
+
+说明：验证前人工阅读源码确认上述命中位置均为项目 README/代码中的真实漏洞（如 vulpy bad 的 `libuser.login` 用 `.format` 拼 SQL、hackable 的 `'%s' % item`）；`vulpy/good` 的 0 发现是误报对照。数据集为外部公开项目，仅用于泛化验证，不参与调参。
+
+### 决策记录
+
+1. **先跑真实项目，再按发现的缺口扩展入口。** 在 M13 之前跑 we45/vulpy/hackable，观察到 3 个覆盖缺口（见下），因此本轮把“规则 source 扩展”和“路由参数 source”作为 M13 的实现内容，而不是拍脑袋加规则。
+2. **source 规则支持 `match: call`。** `request.get_json()` 这类直接方法调用不是属性读取，也不是 source 容器上的方法（`request.args.get`）；在 `RuleSet` 增加 `source_calls`，`is_source_call = 命中 source_calls 后缀 或 前缀是 source 属性`；`pytaint rules` 输出同步。
+3. **请求属性按需补齐，不扩大为“所有请求属性”。** 新增 `request.url/path/full_path/query_string`（we45 的 `% request.url` 模板注入需要）、Django `request.FILES`、`request.get_full_path()`；其余未列出的 API 仍按 supported.md “未列出即不支持”。
+4. **路由路径参数作为 source 单独播种。** `parser.route_param_names` 解析 `<name>`、`<int:name>`、`<any(a,b):name>`、Django `(?P<name>...)`；`int/float/uuid/any` 转换器约束取值，不播种（避免对 `app.route("/item/<int:id>")` 产生无意义误报）；`<dynamic>` 占位不产生参数。
+5. **路由匹配不引入新解析器。** Flask 用（文件, 视图 qualname）精确匹配已有 `RouteInfo`；Django 用 `view` 字符串名字末段匹配（不解析 `include()`，沿用 M4 口径）；匹配按 `id(cfg)` 索引，不破坏既有按 qualname 的摘要字典。
+6. **路由标签与符号参数标签并集播种。** 路由参数既有具体 source 标签（报告用 `request.view_args.<name>`）又保留 `param#i` 符号标签（过程间摘要继续可用）；`test_route_param_flows_through_internal_call` 固化。
+7. **真实项目验证只作为泛化证据，不纳入 40 用例指标。** 保持与 0.5.0–0.7.0 的可比性；自建集评估结论与真实项目观察分开陈述（`docs/evaluation.md` 第 4/6 节）。
+8. **Python 2 项目不强行支持。** `lokori/flask-vuln` 记为解析错误是预期行为，作为“语法错误不中断扫描”的真实验证；不增加 Py2 解析器。
+
+### 过程中的问题
+
+- 本机未装 Semgrep 导致 0.1.0 起基线表缺项；本轮 `pip install semgrep`（1.190.0，有 win_amd64 wheel）成功，首次运行需联网拉 `p/security-audit` 规则且较慢。
+- 候选靶场 `guiadeappsec/vuln-flask-web-app` 含 Windows 非法文件名（` & touch hacked.txt & `）导致 checkout 失败，放弃；`OWASP/www-project-vulnerable-flask-app` 无可扫描 Python 文件，放弃。
+- vulpy 的 `libposts.post` 使用参数化查询（`?` 占位）未报 SQLI，`get_posts` 同理——与参数化查询负例口径一致。
+
+### 验证数据
+
+- `python -m pytest -o addopts= -q`：147 passed, 45 subtests passed（原 138 + M13 新增 9：入口 7、规则加载 2）。
+- `python -m pyflakes pytaint benchmarks tests scripts`：0 告警。
+- `python benchmarks/evaluate.py --ablation --out-dir <tmp>`：40 用例 P/R/F1 = 1.000（入口扩展未引入负例误报）。
+- Semgrep 1.190.0 基线（case 级，`p/security-audit`）：9 TP / 2 FP / 19 FN，P=0.818 / R=0.321；Bandit 维持 21/6/7（P=0.778/R=0.750）；结果写入 `benchmarks/results`。
+- 真实项目扫描：见上表（`pytaint scan <dir> --format json --exit-zero`，单项目 0.2–0.5s）。
+- `pytaint rules --format json` 含 `source_calls`；`pytaint --version` → 0.8.0。
+
+### M14 待办
+
+- 可选：上下文敏感、SMT 路径可行性、更多真实项目/框架覆盖（如 Django 视图参数完善、Flask `request.get_form` 等）；
+- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
+- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值。

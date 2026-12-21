@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pytaint"
-version = "0.7.0"
+version = "0.8.0"
 description = "PyTaint: a static taint analyzer for Python web applications (Flask/Django)"
 readme = "README.md"
 requires-python = ">=3.10"

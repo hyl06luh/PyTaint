@@ -25,7 +25,11 @@
 | 类别 | 状态 | 里程碑 |
 | --- | --- | --- |
 | Flask `request.args/form/json/cookies/headers/values/files/data` | 支持 | M2–M7 |
+| Flask `request.url/path/full_path/query_string` 与 `request.get_json()/get_data()` | 支持 | M13 |
+| Flask 路由路径参数（`/user/<name>`、`<path:sub>`） | 支持 | M13 |
 | Django `request.GET/POST/body/META` | 支持 | M4 |
+| Django `request.FILES`、`request.get_full_path()` | 支持 | M13 |
+| Django `path()` / `re_path()` 路径参数（`<name>`、`(?P<name>...)`） | 支持 | M13 |
 | `input()`、命令行参数 | 不支持 | — |
 | 数据库读出的数据 | 不支持 | — |
 
@@ -103,6 +107,8 @@
 - 读整个对象（`y = x`）包含其字段污点；读单个字段只包含该字段及其后代。
 - 变量别名不追踪：`alias = obj` 后写 `alias.cmd` 不会反映到 `obj.cmd`（基础变量级别名问题，M11 前后一致）。
 - 跨函数返回与传参不保留字段粒度：函数返回容器、容器作为实参传入 callee 时按整体污点处理。
+- 路由路径参数（M13）以 `request.view_args.<name>` 标签播种到同名形参：Flask 按（文件, 视图 qualname）匹配路由，Django 按 `view` 名字末段匹配（不解析 `include()` / 自定义路由器）；`int`/`float`/`uuid`/`any` 转换器参数视为非字符串污点源不播种。
+- `request.get_json()` / `request.get_data()` 等以 `match: call` 声明为 source；`request.*` 方法调用标签保留用户书写名（如 `request.get_json`）。
 - 方法接收者按整体建模（M9）：接收者标签经祖先路径作用于全部 `self.attr` 读取；方法内具体 source 落到 `self.cmd` 路径后不再连带污染 `self.safe`。
 - 多级接收者链（`self.inner()`）的 flow 只显示最外层调用点，sink 行号仍归位到内层 sink。
 - 只分析函数体内语句：模块级（函数外）代码不产生污点事实。
