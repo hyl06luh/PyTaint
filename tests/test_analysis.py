@@ -991,6 +991,121 @@ class LiteralAndUnpackTest(unittest.TestCase):
         self.assertEqual(len(findings), 1)
 
 
+class WebEntryCoverageTest(unittest.TestCase):
+    def test_get_json_call_is_source(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                data = request.get_json()
+                os.system(data["cmd"])
+            """
+        )
+        # M13：直接请求方法调用 request.get_json() 是 source
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("request.get_json", findings[0].source_kind)
+
+    def test_get_data_call_is_source(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                os.system(request.get_data())
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_request_url_attribute_is_source(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                q = request.url
+                os.system(q)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("request.url", findings[0].source_kind)
+
+    def test_flask_route_param_is_source(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import Flask
+
+            app = Flask(__name__)
+
+            @app.route("/run/<name>")
+            def run(name):
+                os.system("echo " + name)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("request.view_args.name", findings[0].source_kind)
+
+    def test_flask_int_route_converter_is_not_string_source(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import Flask
+
+            app = Flask(__name__)
+
+            @app.route("/item/<int:item_id>")
+            def item(item_id):
+                os.system("echo %d" % item_id)
+            """
+        )
+        # int 转换器把取值约束为数字，不播种为字符串污点源
+        self.assertEqual(findings, [])
+
+    def test_route_param_flows_through_internal_call(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import Flask
+
+            app = Flask(__name__)
+
+            def run_cmd(cmd):
+                os.system(cmd)
+
+            @app.route("/go/<cmd>")
+            def go(cmd):
+                run_cmd(cmd)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("request.view_args.cmd", findings[0].source_kind)
+
+    def test_django_route_param_is_source(self):
+        findings = analyze_source(
+            """
+            import os
+            from django.urls import path
+
+            urlpatterns = [path("hello/<name>/", views.greet)]
+
+            def greet(name):
+                os.system("echo " + name)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+        self.assertIn("request.view_args.name", findings[0].source_kind)
+
+
 class DeserRuleTest(unittest.TestCase):
     def test_pickle_loads_on_request_data(self):
         findings = analyze_source(

@@ -812,8 +812,14 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
     # Pass / match / 嵌套定义等：不产生污点事实
 
 
-def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel], list[str]]:
-    """为位置参数创建符号标签；方法接收者 self/cls 用 receiver 标签单独建模。"""
+def _param_seed_state(
+    cfg: FunctionCFG,
+    route_params: dict[str, TaintSet] | None = None,
+) -> tuple[_State, list[TaintLabel], list[str]]:
+    """为位置参数创建符号标签；方法接收者 self/cls 用 receiver 标签单独建模。
+
+    ``route_params``（M13）：路由路径参数名 → 具体 source 标签，与符号标签并集播种。
+    """
     state = _State()
     node = cfg.function.node
     labels: list[TaintLabel] = []
@@ -841,7 +847,10 @@ def _param_seed_state(cfg: FunctionCFG) -> tuple[_State, list[TaintLabel], list[
         label = TaintLabel(site=f"{cfg.function.qualname}#arg{index}", kind=f"{_PARAM_PREFIX}{index}")
         labels.append(label)
         names.append(param.arg)
-        state.vars[param.arg] = frozenset({label})
+        taint: TaintSet = frozenset({label})
+        if route_params and param.arg in route_params:
+            taint = taint | route_params[param.arg]
+        state.vars[param.arg] = taint
     return state, labels, names
 
 
@@ -854,6 +863,7 @@ def analyze_function(
     ruleset: RuleSet | None = None,
     collect: bool = True,
     seen: set | None = None,
+    route_params: dict[str, TaintSet] | None = None,
 ) -> tuple[FuncSummary, list[Finding]]:
     """在函数 CFG 上求不动点，返回 (函数摘要, 污点发现)。"""
     ctx = _Context(
@@ -868,7 +878,7 @@ def analyze_function(
         seen=seen if seen is not None else set(),
     )
 
-    seed, _param_labels, param_names = _param_seed_state(cfg)
+    seed, _param_labels, param_names = _param_seed_state(cfg, route_params)
 
     outs: dict[int, _State] = {}
     queue: deque[int] = deque([cfg.entry])
@@ -916,6 +926,37 @@ def analyze_function(
     return summary, ctx.findings
 
 
+def _route_param_sources(index, cfgs: list[FunctionCFG]) -> dict[int, dict[str, TaintSet]]:
+    """按函数收集路由路径参数产生的具体 source 标签（M13）。
+
+    - Flask：路由的 ``view`` 为函数 qualname 且文件一致时匹配；
+    - Django：``view`` 字符串按名字末段匹配（不解析 import / include）；
+    - 标签 kind 为 ``request.view_args.<name>``，site 取路由定义所在行。
+    """
+    from pytaint.frontend.parser import route_param_names
+
+    routes = list(getattr(index, "iter_routes", lambda: [])())
+    result: dict[int, dict[str, TaintSet]] = {}
+    for cfg in cfgs:
+        fn = cfg.function
+        params: dict[str, TaintSet] = {}
+        for route in routes:
+            if route.framework == "flask":
+                if route.view != fn.qualname or route.file != fn.file:
+                    continue
+            elif route.view.rsplit(".", 1)[-1] != fn.name:
+                continue
+            for name in route_param_names(route.path):
+                label = TaintLabel(
+                    site=f"{route.file}:{route.lineno}",
+                    kind=f"request.view_args.{name}",
+                )
+                params[name] = params.get(name, EMPTY_TAINT) | frozenset({label})
+        if params:
+            result[id(cfg)] = params
+    return result
+
+
 def analyze_project(
     index,
     cfgs: list[FunctionCFG] | None = None,
@@ -933,6 +974,7 @@ def analyze_project(
         cfgs = build_cfgs(index)
 
     internal = build_internal_index(cfgs) if interprocedural else {}
+    route_sources = _route_param_sources(index, cfgs)
     alias_by_file = {
         str(module.path): dict(module.imports)
         for module in index.modules
@@ -952,6 +994,7 @@ def analyze_project(
                     summaries=summaries,
                     ruleset=ruleset,
                     collect=False,
+                    route_params=route_sources.get(id(cfg)),
                 )
                 if summary != summaries.get(cfg.function.qualname):
                     summaries[cfg.function.qualname] = summary
@@ -971,6 +1014,7 @@ def analyze_project(
             ruleset=ruleset,
             collect=True,
             seen=seen,
+            route_params=route_sources.get(id(cfg)),
         )
         findings.extend(function_findings)
     return findings

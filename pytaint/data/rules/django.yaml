@@ -10,6 +10,10 @@ sources:
     name: request.body
   - match: attr
     name: request.META
+  - match: attr
+    name: request.FILES
+  - match: call
+    name: request.get_full_path
 
 sinks:
   - match: call

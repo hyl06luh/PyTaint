@@ -22,6 +22,9 @@ class DefaultRulesTest(unittest.TestCase):
         self.assertIn("request.args", rules.sources)
         self.assertIn("request.GET", rules.sources)
         self.assertTrue(rules.is_source_call("request.args.get"))
+        self.assertIn("request.url", rules.sources)
+        self.assertIn("request.get_json", rules.source_calls)
+        self.assertTrue(rules.is_source_call("flask.request.get_json"))
         self.assertTrue(rules.is_sanitizer_call("int"))
         info = rules.sink_info("cur.execute")
         self.assertIsNotNone(info)
@@ -64,6 +67,35 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual(rules.sink_info("execute")[2], "medium")
         self.assertEqual(rules.sink_info("obj.danger")[1], "CMDI")
         self.assertTrue(rules.is_sanitizer_call("clean"))
+
+    def test_call_source_is_loaded(self):
+        path = write_rules(
+            """
+            version: 1
+            sources:
+              - match: attr
+                name: request.payload
+              - match: call
+                name: request.read_payload
+            """
+        )
+        rules = load_ruleset([path])
+        self.assertIn("request.payload", rules.sources)
+        self.assertIn("request.read_payload", rules.source_calls)
+        self.assertTrue(rules.is_source_attr("app.request.payload"))
+        self.assertTrue(rules.is_source_call("app.request.read_payload"))
+
+    def test_invalid_source_match_is_rejected(self):
+        path = write_rules(
+            """
+            version: 1
+            sources:
+              - match: import
+                name: somewhere
+            """
+        )
+        with self.assertRaises(ValueError):
+            load_ruleset([path])
 
     def test_missing_cwe_is_rejected(self):
         path = write_rules(

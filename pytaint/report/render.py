@@ -78,6 +78,7 @@ def render_rules(ruleset, fmt: str = "text") -> str:
         payload = {
             "tool": {"name": "pytaint", "version": __version__, "stage": "release"},
             "sources": list(ruleset.sources),
+            "source_calls": list(ruleset.source_calls),
             "sinks": [
                 {
                     "name": name,
@@ -98,6 +99,8 @@ def render_rules(ruleset, fmt: str = "text") -> str:
         f"sources ({len(ruleset.sources)}):",
     ]
     lines += [f"  - {name}" for name in ruleset.sources]
+    lines.append(f"source calls ({len(ruleset.source_calls)}):")
+    lines += [f"  - {name}" for name in ruleset.source_calls]
     lines.append(f"sinks ({len(ruleset.sinks)}):")
     for name, spec in ruleset.sinks.items():
         positions = "全部参数" if spec.positions is None else f"位置参数 {list(spec.positions)}"

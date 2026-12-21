@@ -35,6 +35,7 @@ class SinkSpec:
 @dataclass
 class RuleSet:
     sources: tuple[str, ...] = ()
+    source_calls: tuple[str, ...] = ()
     sinks: dict[str, SinkSpec] = field(default_factory=dict)
     sanitizers: tuple[str, ...] = ()
     origins: tuple[str, ...] = ()
@@ -43,7 +44,9 @@ class RuleSet:
         return any(_matches(dotted, pattern) for pattern in self.sources)
 
     def is_source_call(self, dotted: str) -> bool:
-        """``request.args.get`` 这类“source 容器上的方法调用”。"""
+        """source 调用：显式 ``match: call`` 的 source，或 source 容器上的方法调用。"""
+        if any(_matches(dotted, pattern) for pattern in self.source_calls):
+            return True
         if "." not in dotted:
             return False
         return self.is_source_attr(dotted.rsplit(".", 1)[0])
@@ -86,6 +89,7 @@ def load_ruleset(paths: Iterable[str | Path], base: RuleSet | None = None) -> Ru
     不应意外清空默认 source/sink。
     """
     sources: list[str] = list(base.sources) if base else []
+    source_calls: list[str] = list(base.source_calls) if base else []
     sanitizers: list[str] = list(base.sanitizers) if base else []
     sinks: dict[str, SinkSpec] = dict(base.sinks) if base else {}
     origins: list[str] = list(base.origins) if base else []
@@ -100,10 +104,15 @@ def load_ruleset(paths: Iterable[str | Path], base: RuleSet | None = None) -> Ru
             raise ValueError(f"{path}: 仅支持 version: 1")
 
         for item in data.get("sources", []) or []:
-            _require_match(item, path, {"attr"})
+            match = item.get("match", "attr")
+            if match not in {"attr", "call"}:
+                raise ValueError(
+                    f"{path}: 不支持的 source match 类型 {match}（允许 ['attr', 'call']）"
+                )
             name = _require_name(item, path)
-            if name not in sources:
-                sources.append(name)
+            bucket = sources if match == "attr" else source_calls
+            if name not in bucket:
+                bucket.append(name)
 
         for item in data.get("sinks", []) or []:
             _require_match(item, path, {"call"})
@@ -132,6 +141,7 @@ def load_ruleset(paths: Iterable[str | Path], base: RuleSet | None = None) -> Ru
 
     return RuleSet(
         sources=tuple(sources),
+        source_calls=tuple(source_calls),
         sinks=sinks,
         sanitizers=tuple(sanitizers),
         origins=tuple(origins),

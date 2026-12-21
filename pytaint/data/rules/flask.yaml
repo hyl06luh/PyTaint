@@ -18,6 +18,18 @@ sources:
     name: request.files
   - match: attr
     name: request.data
+  - match: attr
+    name: request.url
+  - match: attr
+    name: request.path
+  - match: attr
+    name: request.full_path
+  - match: attr
+    name: request.query_string
+  - match: call
+    name: request.get_json
+  - match: call
+    name: request.get_data
 
 sinks:
   - match: call

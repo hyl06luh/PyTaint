@@ -9,6 +9,7 @@ M1 将在此基础上为每个函数构建 CFG。
 import ast
 import fnmatch
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -110,6 +111,36 @@ def _route_path(node: ast.expr) -> str:
         if isinstance(first, ast.Constant) and isinstance(first.value, str):
             return first.value
     return "<dynamic>"
+
+
+_ROUTE_PARAM_RE = re.compile(
+    r"<(?:(?P<converter>[A-Za-z_][A-Za-z0-9_]*)(?:\([^)]*\))?:)?"
+    r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)>"
+)
+_DJANGO_NAMED_GROUP_RE = re.compile(r"\(\?P<(?P<name>[A-Za-z_][A-Za-z0-9_]*)>")
+# 这些转换器把取值范围约束为数字/ UUID/ 固定候选，不视为不可信字符串
+_SAFE_ROUTE_CONVERTERS = {"int", "float", "uuid", "any"}
+
+
+def route_param_names(path: str) -> tuple[str, ...]:
+    """提取路由路径中的参数名（M13）。
+
+    - Flask / Django 风格 ``<name>``、``<int:name>``、``<any(a,b):name>``；
+    - Django ``re_path`` 命名组 ``(?P<name>...)``；
+    - ``<dynamic>`` 占位（路径无法静态取字面量）不算参数；
+    - 受 ``int`` / ``float`` / ``uuid`` / ``any`` 转换器约束的参数视为非字符串污点源。
+    """
+    if not path or path == "<dynamic>":
+        return ()
+    names: list[str] = []
+    for match in _ROUTE_PARAM_RE.finditer(path):
+        converter = match.group("converter")
+        if converter and converter.lower() in _SAFE_ROUTE_CONVERTERS:
+            continue
+        names.append(match.group("name"))
+    for match in _DJANGO_NAMED_GROUP_RE.finditer(path):
+        names.append(match.group("name"))
+    return tuple(dict.fromkeys(names))
 
 
 def _route_framework(decorator: str) -> str:
