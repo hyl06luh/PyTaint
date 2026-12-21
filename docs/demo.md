@@ -10,7 +10,7 @@ python -m pip install -e ".[dev]"
 pytaint --version
 ```
 
-预期：`pytaint 0.5.0`。
+预期：`pytaint 0.6.0`。
 
 ## 1. 扫描示例应用（约 40 秒）
 
@@ -24,7 +24,7 @@ pytaint scan examples/vuln_flask
 预期片段：
 
 ```
-PyTaint 0.5.0 — Python Web 污点分析器
+PyTaint 0.6.0 — Python Web 污点分析器
 ...
 发现 4 条疑似污点路径:
   [HIGH] SQLI(CWE-89) app.py:23 sink=cursor.execute

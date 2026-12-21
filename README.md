@@ -6,7 +6,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**当前版本 0.5.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000。
+**当前版本 0.6.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M8 | 项目配置 `pytaint.toml`、路径排除、严重级过滤 | 已完成 |
 | M9 | 方法接收者（`self`）污点摘要 | 已完成 |
 | M10 | 规则级忽略（类型 × 路径 glob） | 已完成 |
+| M11 | 字段敏感访问路径（属性 / 常量下标） | 已完成 |
 
 ## 安装
 
@@ -92,7 +93,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.5.0 — Python Web 污点分析器
+PyTaint 0.6.0 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -173,12 +174,12 @@ python scripts/demo.py     # 依次演示：扫描 → hop 链 → SARIF → CFG
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M10）
+## 局限（M11）
 
 - 过程间为上下文不敏感摘要（0-CFA 风格）；调用按名字末段解析，同名方法共享摘要。
 - 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
-- 属性/下标写入污染整个基础变量（容器级近似），不做字段级 kill；无路径可行性判定（SMT）。
-- 方法接收者按整体建模：`self` 上任一属性污染即视为 `self` 污染，不区分属性（无字段敏感）。
+- 属性与常量下标按访问路径区分（字段敏感）；动态下标（`x[i]`）读/写退回容器级近似（合并到基础变量），容器字面量的污点记在基础变量上（读任意字段仍视为受污染）；无路径可行性判定（SMT）。
+- 方法接收者按整体建模：接收者标签作用于全部 `self.attr` 读取，但方法内具体 source 只落在对应字段路径（不再连带污染兄弟字段）。
 - hop 链封顶 8 跳，多路径汇合时保留较长链（非所有路径的真实并集）。
 - Django 仅解析字面量 `urlpatterns`，`include()`/动态路由不解析。
 - 基线按 (文件, 行, 类型, sink, source_kind) 精确匹配，源文件行号变化会使条目失效。
