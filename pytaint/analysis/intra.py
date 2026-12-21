@@ -8,6 +8,8 @@ worklist 迭代到不动点。语义要点：
 - 属性与常量下标按访问路径区分（M11 字段敏感）：写 ``obj.a`` 只更新
   ``obj.a``，不影响兄弟字段；动态下标（``x[i]``）退回容器级近似，
   合并到最左侧基础变量；
+- 容器字面量（常量键 Dict、无 Starred 的 List/Tuple）的元素按字段路径
+  落位，等长解包赋值先对右侧整体求值再逐元素写入（M12）；
 - 净化函数调用返回干净值（kill）；其余调用把“接收者 + 实参”的污点
   传播给返回值（保守：``len(x)`` 也视为可能携带污点）；
 - sink 只检查声明的敏感参数位置（如 ``execute`` 只看 SQL 字符串），
@@ -182,20 +184,20 @@ def _base_name(node: ast.AST) -> str | None:
 
 
 def _const_key(node: ast.AST) -> str | None:
-    """常量下标键的规范文本（字符串/整数），非常量下标返回 None。"""
+    """常量下标键的规范文本（字符串/非负整数）。
+
+    负整数下标在序列上从尾部计数、在字典上又是普通键，静态无法区分，
+    因此按动态下标处理（回退容器级近似），避免列表字段化后 ``arr[-1]`` 漏报。
+    """
     if isinstance(node, ast.Constant):
         if isinstance(node.value, str):
             return repr(node.value)
-        if isinstance(node.value, int) and not isinstance(node.value, bool):
+        if (
+            isinstance(node.value, int)
+            and not isinstance(node.value, bool)
+            and node.value >= 0
+        ):
             return repr(node.value)
-    if (
-        isinstance(node, ast.UnaryOp)
-        and isinstance(node.op, ast.USub)
-        and isinstance(node.operand, ast.Constant)
-        and isinstance(node.operand.value, int)
-        and not isinstance(node.operand.value, bool)
-    ):
-        return repr(-node.operand.value)
     return None
 
 
@@ -305,6 +307,152 @@ def _source_attr_taint(node: ast.AST, ctx: _Context, lineno: int) -> TaintSet:
     return result
 
 
+def _store_path(
+    state: _State,
+    path: str,
+    taint: TaintSet,
+    ctx: _Context,
+    lineno: int,
+) -> None:
+    """写入访问路径并记录传播链（空污点即清除该路径及其后代）。"""
+    state.write_path(path, taint)
+    if taint:
+        _record_paths(state, taint, ctx.site(lineno))
+
+
+def _literal_fields(
+    expr: ast.AST,
+    state: _State,
+    ctx: _Context,
+    lineno: int,
+) -> tuple[dict[str, TaintSet], TaintSet] | None:
+    """结构化字面量 → (字段路径后缀 → 污点, 基础变量兜底污点)。
+
+    仅处理常量键 Dict 与不含 Starred 的 List/Tuple；其它表达式返回 None，
+    由调用方按整体污点处理。元素表达式在此时求值（保留 sink 检查等副作用）。
+    """
+    if isinstance(expr, ast.Dict):
+        fields: dict[str, TaintSet] = {}
+        base: TaintSet = EMPTY_TAINT
+        for key_node, value_node in zip(expr.keys, expr.values):
+            if key_node is None:  # **spread：内容未知，退回基础变量
+                base |= _expr_taint(value_node, state, ctx, lineno)
+                continue
+            key = _const_key(key_node)
+            if key is None:
+                _expr_taint(key_node, state, ctx, lineno)  # 键表达式求值（副作用）
+                base |= _expr_taint(value_node, state, ctx, lineno)
+                continue
+            nested = _literal_fields(value_node, state, ctx, lineno)
+            if nested is None:
+                fields[f"[{key}]"] = _expr_taint(value_node, state, ctx, lineno)
+                continue
+            child_fields, child_base = nested
+            for suffix, taint in child_fields.items():
+                fields[f"[{key}]{suffix}"] = taint
+            if child_base:
+                fields[f"[{key}]"] = fields.get(f"[{key}]", EMPTY_TAINT) | child_base
+        return fields, base
+    if isinstance(expr, (ast.List, ast.Tuple)):
+        if any(isinstance(element, ast.Starred) for element in expr.elts):
+            return None
+        fields = {}
+        for index, element in enumerate(expr.elts):
+            nested = _literal_fields(element, state, ctx, lineno)
+            if nested is None:
+                fields[f"[{index}]"] = _expr_taint(element, state, ctx, lineno)
+                continue
+            child_fields, child_base = nested
+            for suffix, taint in child_fields.items():
+                fields[f"[{index}]{suffix}"] = taint
+            if child_base:
+                fields[f"[{index}]"] = fields.get(f"[{index}]", EMPTY_TAINT) | child_base
+        return fields, EMPTY_TAINT
+    return None
+
+
+def _evaluate_value(
+    value: ast.AST,
+    state: _State,
+    ctx: _Context,
+    lineno: int,
+) -> tuple[dict[str, TaintSet] | None, TaintSet, TaintSet]:
+    """求值并返回 (字段路径后缀 → 污点 或 None, 基础兜底污点, 整体并集污点)。"""
+    nested = _literal_fields(value, state, ctx, lineno)
+    if nested is None:
+        taint = _expr_taint(value, state, ctx, lineno)
+        return None, taint, taint
+    fields, base = nested
+    union = base
+    for taint in fields.values():
+        union |= taint
+    return fields, base, union
+
+
+def _assign_value(
+    target: ast.AST,
+    fields: dict[str, TaintSet] | None,
+    base: TaintSet,
+    union: TaintSet,
+    state: _State,
+    ctx: _Context,
+    lineno: int,
+) -> None:
+    """把已求值的值落到目标：可定名目标且值有结构时按字段路径写入。"""
+    path = _access_path(target)
+    if fields is not None and path is not None:
+        _store_path(state, path, base, ctx, lineno)
+        for suffix, taint in fields.items():
+            if taint:
+                state.write_path(path + suffix, taint)
+                _record_paths(state, taint, ctx.site(lineno))
+        return
+    _assign_target(target, union, state, ctx, lineno)
+
+
+def _unpackable_pair(target: ast.AST, value: ast.AST) -> bool:
+    return (
+        isinstance(target, (ast.Tuple, ast.List))
+        and isinstance(value, (ast.Tuple, ast.List))
+        and len(target.elts) == len(value.elts)
+        and not any(isinstance(item, ast.Starred) for item in target.elts)
+        and not any(isinstance(item, ast.Starred) for item in value.elts)
+    )
+
+
+def _assign_expression(
+    target: ast.AST,
+    value: ast.AST,
+    state: _State,
+    ctx: _Context,
+    lineno: int,
+) -> None:
+    """赋值入口（M12）：先整体求值再落位，支持字面量字段与逐元素解包。"""
+    if _unpackable_pair(target, value):
+        # 右侧全部求值完再写目标，保证 `a, b = b, a` 的交换语义
+        evaluated = [_evaluate_value(item, state, ctx, lineno) for item in value.elts]
+        for element_target, (fields, base, union) in zip(target.elts, evaluated):
+            _assign_value(element_target, fields, base, union, state, ctx, lineno)
+        return
+    if (
+        isinstance(target, (ast.Tuple, ast.List))
+        and len(target.elts) > 0
+        and not any(isinstance(item, ast.Starred) for item in target.elts)
+    ):
+        value_path = _access_path(value)
+        if value_path is not None:
+            # 变量解包：按常量下标字段逐元素读取（如 pair = ("ok", q); a, b = pair）
+            indexed = [
+                state.read_path(f"{value_path}[{index}]")
+                for index in range(len(target.elts))
+            ]
+            for element_target, taint in zip(target.elts, indexed):
+                _assign_target(element_target, taint, state, ctx, lineno)
+            return
+    fields, base, union = _evaluate_value(value, state, ctx, lineno)
+    _assign_value(target, fields, base, union, state, ctx, lineno)
+
+
 def _expr_taint(
     expr: ast.AST | None,
     state: _State,
@@ -339,9 +487,9 @@ def _expr_taint(
     if isinstance(expr, ast.Call):
         return _call_taint(expr, state, ctx, lineno)
     if isinstance(expr, ast.NamedExpr):
-        taint = _expr_taint(expr.value, state, ctx, lineno)
-        _assign_target(expr.target, taint, state, ctx, lineno)
-        return taint
+        fields, base, union = _evaluate_value(expr.value, state, ctx, lineno)
+        _assign_value(expr.target, fields, base, union, state, ctx, lineno)
+        return union
     if isinstance(expr, ast.Lambda):
         return EMPTY_TAINT  # 不分析 lambda 体（边界）
     if isinstance(expr, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
@@ -353,7 +501,7 @@ def _expr_taint(
         if isinstance(expr, ast.DictComp):
             taint |= _expr_taint(expr.key, state, ctx, lineno)
         return taint
-    # 其余表达式（BinOp/BoolOp/IfExp/Subscript/JoinedStr/Starred/...）：
+    # 其余表达式（BinOp/BoolOp/IfExp/JoinedStr/Starred/...）：
     # 污点从子表达式并集传播
     result = EMPTY_TAINT
     for child in ast.iter_child_nodes(expr):
@@ -612,9 +760,13 @@ def _apply_import(stmt: ast.Import | ast.ImportFrom, ctx: _Context) -> None:
 
 def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
     if isinstance(stmt, ast.Assign):
-        taint = _expr_taint(stmt.value, state, ctx, stmt.lineno)
-        for target in stmt.targets:
-            _assign_target(target, taint, state, ctx, stmt.lineno)
+        if len(stmt.targets) == 1:
+            _assign_expression(stmt.targets[0], stmt.value, state, ctx, stmt.lineno)
+        else:
+            # 链式赋值：右侧只求值一次，结构共享给每个目标
+            fields, base, union = _evaluate_value(stmt.value, state, ctx, stmt.lineno)
+            for target in stmt.targets:
+                _assign_value(target, fields, base, union, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.AugAssign):
         taint = _expr_taint(stmt.value, state, ctx, stmt.lineno)
         target_path = _access_path(stmt.target)
@@ -625,8 +777,7 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
             # 动态下标：容器级近似下基础变量的既有污点保留
             _assign_target(stmt.target, taint, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-        taint = _expr_taint(stmt.value, state, ctx, stmt.lineno)
-        _assign_target(stmt.target, taint, state, ctx, stmt.lineno)
+        _assign_expression(stmt.target, stmt.value, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.Expr):
         _expr_taint(stmt.value, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.Return):

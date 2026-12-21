@@ -748,6 +748,249 @@ class FieldSensitivityTest(unittest.TestCase):
         self.assertEqual(findings[0].vuln_type, "CMDI")
 
 
+class LiteralAndUnpackTest(unittest.TestCase):
+    def test_tuple_unpack_literal_rhs_is_element_wise(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                a, b = "safe", q
+                os.system(a)
+                os.system(b)
+            """
+        findings = analyze_source(source)
+        # M12：字面量元组解包逐元素落位，安全字面量不再连带污点
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(b)"))
+
+    def test_swap_unpack_evaluates_rhs_before_writing(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                a = request.args.get("q")
+                b = "ok"
+                a, b = b, a
+                os.system(a)
+                os.system(b)
+            """
+        findings = analyze_source(source)
+        # `a, b = b, a`：右侧先整体求值再写目标，污点应落在 b
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(b)"))
+
+    def test_dict_literal_constant_keys_are_isolated(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                d = {"safe": "ok", "cmd": q}
+                os.system(d["safe"])
+                os.system(d["cmd"])
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, 'os.system(d["cmd"])'))
+
+    def test_list_literal_constant_indices_are_isolated(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                lst = ["ok", q]
+                os.system(lst[0])
+                os.system(lst[1])
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(lst[1])"))
+
+    def test_nested_dict_literal_is_isolated(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                d = {"inner": {"safe": "ok", "cmd": q}}
+                os.system(d["inner"]["safe"])
+                os.system(d["inner"]["cmd"])
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(
+            findings[0].line, source_line_of(source, 'os.system(d["inner"]["cmd"])')
+        )
+
+    def test_unpack_from_variable_uses_index_fields(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                pair = ("ok", request.args.get("q"))
+                first, second = pair
+                os.system(first)
+                os.system(second)
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(second)"))
+
+    def test_dict_literal_dynamic_key_falls_back_to_container(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h(key):
+                q = request.args.get("q")
+                d = {key: q}
+                os.system(d["safe"])
+            """
+        )
+        # 非恒定键无法定位字段：退回基础变量（保守）
+        self.assertEqual(len(findings), 1)
+
+    def test_dict_literal_spread_falls_back_to_container(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                d = {**request.args, "safe": "ok"}
+                os.system(d["safe"])
+            """
+        )
+        # ** 展开的内容未知：污点记在基础变量上（保守）
+        self.assertEqual(len(findings), 1)
+
+    def test_chained_assignment_shares_literal_fields(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                a = b = ("ok", q)
+                os.system(a[0])
+                os.system(b[1])
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(b[1])"))
+
+    def test_starred_unpack_keeps_conservative_union(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                first, *rest = ("ok", request.args.get("q"))
+                os.system(first)
+            """
+        )
+        # 星号目标长度不固定：退回整体赋值（保守，允许误报）
+        self.assertEqual(len(findings), 1)
+
+    def test_literal_element_expressions_are_still_evaluated(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                d = {"cmd": os.system(request.args.get("q"))}
+            """
+        )
+        # 字面量字段化不能跳过元素表达式里的 sink 检查
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].vuln_type, "CMDI")
+
+    def test_annotated_assignment_dict_literal(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                d: dict = {"safe": "ok", "cmd": q}
+                os.system(d["safe"])
+                os.system(d["cmd"])
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, 'os.system(d["cmd"])'))
+
+    def test_unpack_into_attribute_targets(self):
+        source = """
+            import os
+            from flask import request
+
+            class Holder:
+                pass
+
+            def h():
+                obj = Holder()
+                obj.safe, obj.cmd = "ok", request.args.get("q")
+                os.system(obj.safe)
+                os.system(obj.cmd)
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(obj.cmd)"))
+
+    def test_negative_index_falls_back_to_container(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                lst = ["ok", request.args.get("q")]
+                os.system(lst[-1])
+            """
+        )
+        # 负下标按动态下标回退：读取整个基础变量，不漏报
+        self.assertEqual(len(findings), 1)
+
+    def test_dict_field_reassignment_kills_literal_taint(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                d = {"cmd": request.args.get("q")}
+                d["cmd"] = "ls"
+                os.system(d["cmd"])
+            """
+        )
+        self.assertEqual(findings, [])
+
+    def test_dict_whole_read_includes_literal_field_taint(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                d = {"safe": "ok", "cmd": request.args.get("q")}
+                os.system(d)
+            """
+        )
+        self.assertEqual(len(findings), 1)
+
+
 class DeserRuleTest(unittest.TestCase):
     def test_pickle_loads_on_request_data(self):
         findings = analyze_source(
