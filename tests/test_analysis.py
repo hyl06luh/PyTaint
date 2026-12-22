@@ -888,7 +888,7 @@ class LiteralAndUnpackTest(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].line, source_line_of(source, "os.system(b[1])"))
 
-    def test_starred_unpack_keeps_conservative_union(self):
+    def test_starred_unpack_literal_is_element_wise(self):
         findings = analyze_source(
             """
             import os
@@ -899,8 +899,8 @@ class LiteralAndUnpackTest(unittest.TestCase):
                 os.system(first)
             """
         )
-        # 星号目标长度不固定：退回整体赋值（保守，允许误报）
-        self.assertEqual(len(findings), 1)
+        # M14：星号解包按前缀 / 剩余并集 / 后缀逐元素落位，first 为干净常量
+        self.assertEqual(findings, [])
 
     def test_literal_element_expressions_are_still_evaluated(self):
         findings = analyze_source(
@@ -1104,6 +1104,82 @@ class WebEntryCoverageTest(unittest.TestCase):
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].vuln_type, "CMDI")
         self.assertIn("request.view_args.name", findings[0].source_kind)
+
+
+class M14ImprovementsTest(unittest.TestCase):
+    def test_self_method_resolution_prefers_same_class(self):
+        source = """
+            import os
+            from flask import request
+
+            class Safe:
+                def helper(self, arg):
+                    return arg
+
+                def go(self, arg):
+                    self.helper(arg)
+
+            class Danger:
+                def helper(self, arg):
+                    os.system(arg)
+
+            def h():
+                s = Safe()
+                s.go(request.args.get("c"))
+                d = Danger()
+                d.helper(request.args.get("d"))
+            """
+        findings = analyze_source(source)
+        # Safe.go 的 self.helper 只解析到 Safe.helper，不再继承 Danger.helper 的 sink
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(arg)"))
+        self.assertEqual(findings[0].source_kind, "request.args.get")
+
+    def test_starred_unpack_prefix_and_rest(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                first, *rest = ("ok", q)
+                os.system(first)
+                os.system(rest)
+            """
+        findings = analyze_source(source)
+        # 前缀元素干净；星号目标拿到剩余元素的并集
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(rest)"))
+
+    def test_starred_unpack_suffix(self):
+        source = """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                *head, last = (q, "ok")
+                os.system(last)
+                os.system(head)
+            """
+        findings = analyze_source(source)
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].line, source_line_of(source, "os.system(head)"))
+
+    def test_len_of_tainted_value_is_not_tainted(self):
+        findings = analyze_source(
+            """
+            import os
+            from flask import request
+
+            def h():
+                q = request.args.get("q")
+                n = len(q)
+                os.system("echo %d" % n)
+            """
+        )
+        # len 返回长度（非字符串、不受输入内容控制），不传播污点
+        self.assertEqual(findings, [])
 
 
 class DeserRuleTest(unittest.TestCase):

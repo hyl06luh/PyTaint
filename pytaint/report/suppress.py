@@ -7,8 +7,8 @@
 - 基线文件：JSON 记录已接受的发现（键 = 文件/行/类型/sink/source_kind），
   用 ``--write-baseline`` 生成、``--baseline`` 应用。
 
-基线按行号匹配，源文件行号变化会使对应条目失效——这是简单基线的已知代价，
-已在 docs/design.md 9 节声明。
+基线匹配（M14）：精确键（含行号）匹配，或行号变化时退回忽略行号的模糊键
+（文件/类型/sink/source_kind）匹配。
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ __all__ = [
     "SuppressionStats",
     "parse_inline_ignores",
     "baseline_key",
+    "baseline_fuzzy_key",
     "load_baseline",
     "write_baseline",
     "filter_findings",
@@ -109,11 +110,34 @@ def baseline_key(finding) -> str:
     )
 
 
+def baseline_fuzzy_key(finding) -> str:
+    """忽略行号的模糊基线键：文件|类型|sink|source_kind（M14）。"""
+    return "|".join(
+        [
+            str(finding.file),
+            str(finding.vuln_type),
+            str(finding.sink),
+            str(finding.source_kind),
+        ]
+    )
+
+
 def _entry_key(entry: dict) -> str:
     return "|".join(
         [
             str(entry.get("file", "")),
             str(entry.get("line", "")),
+            str(entry.get("vuln_type", "")),
+            str(entry.get("sink", "")),
+            str(entry.get("source_kind", "")),
+        ]
+    )
+
+
+def _entry_fuzzy_key(entry: dict) -> str:
+    return "|".join(
+        [
+            str(entry.get("file", "")),
             str(entry.get("vuln_type", "")),
             str(entry.get("sink", "")),
             str(entry.get("source_kind", "")),
@@ -132,7 +156,13 @@ def load_baseline(path: str | Path) -> set[str]:
     findings = data.get("findings")
     if not isinstance(findings, list):
         raise ValueError("基线文件缺少 findings 列表")
-    return {_entry_key(entry) for entry in findings if isinstance(entry, dict)}
+    keys: set[str] = set()
+    for entry in findings:
+        if not isinstance(entry, dict):
+            continue
+        keys.add(_entry_key(entry))
+        keys.add(_entry_fuzzy_key(entry))
+    return keys
 
 
 def write_baseline(path: str | Path, findings) -> None:
@@ -194,7 +224,10 @@ def filter_findings(
             inline_suppressed += 1
             continue
 
-        if baseline_keys and baseline_key(finding) in baseline_keys:
+        if baseline_keys and (
+            baseline_key(finding) in baseline_keys
+            or baseline_fuzzy_key(finding) in baseline_keys
+        ):
             baseline_suppressed += 1
             continue
 

@@ -100,6 +100,25 @@ class FilterTest(unittest.TestCase):
             "app.py|5|SQLI|cur.execute|request.args.get",
         )
 
+    def test_baseline_matches_after_line_shift(self):
+        baseline = self.dir / "baseline.json"
+        write_baseline(baseline, [self.findings[2]])
+        keys = load_baseline(baseline)
+        shifted = _FakeFinding("app.py", 9, "SQLI", "cur.execute")
+        kept, stats = filter_findings([shifted], self.dir, keys)
+        # M14：行号变化后按模糊键（文件/类型/sink/source_kind）仍可命中基线
+        self.assertEqual(kept, [])
+        self.assertEqual(stats.baseline, 1)
+
+    def test_baseline_fuzzy_requires_same_sink_and_type(self):
+        baseline = self.dir / "baseline.json"
+        write_baseline(baseline, [self.findings[2]])
+        keys = load_baseline(baseline)
+        other = _FakeFinding("app.py", 9, "SQLI", "os.system")
+        kept, stats = filter_findings([other], self.dir, keys)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(stats.baseline, 0)
+
     def test_invalid_baseline_is_rejected(self):
         bad = self.dir / "bad.json"
         bad.write_text('{"version": 99, "findings": []}', encoding="utf-8")

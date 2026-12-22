@@ -127,3 +127,26 @@ sanitizers:
     name: secure_filename
   - match: call
     name: werkzeug.utils.secure_filename
+  # M14：返回非字符串结果的内置函数（长度/布尔/类型信息等），不传播污点
+  - match: call
+    name: len
+  - match: call
+    name: bool
+  - match: call
+    name: isinstance
+  - match: call
+    name: issubclass
+  - match: call
+    name: hash
+  - match: call
+    name: id
+  - match: call
+    name: type
+  - match: call
+    name: callable
+  - match: call
+    name: hasattr
+  - match: call
+    name: any
+  - match: call
+    name: all

@@ -420,6 +420,16 @@ def _unpackable_pair(target: ast.AST, value: ast.AST) -> bool:
     )
 
 
+def _starred_target_index(target: ast.AST) -> int | None:
+    """目标中恰好一个 Starred 时返回其下标（M14）。"""
+    if not isinstance(target, (ast.Tuple, ast.List)):
+        return None
+    indexes = [
+        index for index, item in enumerate(target.elts) if isinstance(item, ast.Starred)
+    ]
+    return indexes[0] if len(indexes) == 1 else None
+
+
 def _assign_expression(
     target: ast.AST,
     value: ast.AST,
@@ -428,6 +438,30 @@ def _assign_expression(
     lineno: int,
 ) -> None:
     """赋值入口（M12）：先整体求值再落位，支持字面量字段与逐元素解包。"""
+    starred = _starred_target_index(target)
+    if (
+        starred is not None
+        and isinstance(value, (ast.Tuple, ast.List))
+        and not any(isinstance(item, ast.Starred) for item in value.elts)
+        and len(value.elts) >= len(target.elts) - 1
+    ):
+        # M14 星号解包：右侧先全部求值，再按前缀 / 星号（剩余元素并集）/ 后缀落位
+        evaluated = [_evaluate_value(item, state, ctx, lineno) for item in value.elts]
+        suffix_count = len(target.elts) - starred - 1
+        split = len(evaluated) - suffix_count
+        for element_target, (fields, base, union) in zip(
+            target.elts[:starred], evaluated[:starred]
+        ):
+            _assign_value(element_target, fields, base, union, state, ctx, lineno)
+        for element_target, (fields, base, union) in zip(
+            target.elts[starred + 1 :], evaluated[split:]
+        ):
+            _assign_value(element_target, fields, base, union, state, ctx, lineno)
+        rest_taint: TaintSet = EMPTY_TAINT
+        for _fields, _base, union in evaluated[starred:split]:
+            rest_taint |= union
+        _assign_target(target.elts[starred], rest_taint, state, ctx, lineno)
+        return
     if _unpackable_pair(target, value):
         # 右侧全部求值完再写目标，保证 `a, b = b, a` 的交换语义
         evaluated = [_evaluate_value(item, state, ctx, lineno) for item in value.elts]
@@ -543,6 +577,37 @@ def _call_taint(call: ast.Call, state: _State, ctx: _Context, lineno: int) -> Ta
     return result
 
 
+def _resolve_internal_candidates(
+    func: ast.AST,
+    leaf: str,
+    ctx: _Context,
+) -> list[FunctionCFG]:
+    """按调用形态缩小同名候选（M14）。
+
+    - ``self.method()`` / ``cls.method()``：优先当前类（qualname 前缀）内的方法；
+    - 裸名 ``f()``：优先同文件内的函数；
+    - 其它情况（无类内/同文件候选）退回按名字末段合并的全部候选。
+    """
+    candidates = list(ctx.internal.get(leaf, []))
+    if not candidates:
+        return candidates
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        if func.value.id in ("self", "cls") and "." in ctx.qualname:
+            owner = ctx.qualname.rsplit(".", 1)[0]
+            scoped = [
+                cfg
+                for cfg in candidates
+                if cfg.function.qualname.startswith(owner + ".")
+            ]
+            if scoped:
+                return scoped
+    elif isinstance(func, ast.Name):
+        scoped = [cfg for cfg in candidates if cfg.function.file == ctx.file]
+        if scoped:
+            return scoped
+    return candidates
+
+
 def _internal_call_result(
     call: ast.Call,
     leaf: str,
@@ -563,7 +628,7 @@ def _internal_call_result(
     for keyword in call.keywords:
         kw_taints.append((keyword.arg, _expr_taint(keyword.value, state, ctx, lineno)))
 
-    candidates = ctx.internal.get(leaf, [])
+    candidates = _resolve_internal_candidates(call.func, leaf, ctx)
     summary = merge_summaries(
         [ctx.summaries.get(cfg.function.qualname, EMPTY_SUMMARY) for cfg in candidates]
     )

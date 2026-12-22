@@ -26,6 +26,8 @@ class DefaultRulesTest(unittest.TestCase):
         self.assertIn("request.get_json", rules.source_calls)
         self.assertTrue(rules.is_source_call("flask.request.get_json"))
         self.assertTrue(rules.is_sanitizer_call("int"))
+        self.assertTrue(rules.is_sanitizer_call("len"))
+        self.assertTrue(rules.is_sanitizer_call("isinstance"))
         info = rules.sink_info("cur.execute")
         self.assertIsNotNone(info)
         self.assertEqual(info[1], "SQLI")
