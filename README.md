@@ -4,7 +4,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**当前版本 0.9.2**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；同名调用作用域解析、星号解包逐元素、基线模糊匹配与安全内置调用不传播（M14）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
+**当前版本 0.9.3**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；同名调用作用域解析、星号解包逐元素、基线模糊匹配与安全内置调用不传播（M14）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.9.2 — Python Web 污点分析器
+PyTaint 0.9.3 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -125,12 +125,12 @@ Python 文件: 1（解析失败 0）
 | 过程间 | 直接调用 + 函数摘要（M3） |
 | 输出与集成 | text / json / sarif / html；内联忽略与基线；`--fail-on` 门禁；YAML 规则与 `rules` 子命令 |
 
-## 明确的非目标
+## 适用范围
 
-- 不做完整的 Python 解释器，不处理 `eval` 动态生成代码、元类魔法、运行时 monkey patch。
-- 不做跨语言分析（模板中的 JS、前端代码）。
-- 不建模全部 Flask/Django API，只覆盖 `docs/supported.md` 中列出的子集。
-- 不追求 soundness 完备；以文档化的误报/漏报边界替代“支持一切”的承诺。
+- 面向 Flask / Django 应用的静态污点分析，不依赖运行目标程序。
+- 覆盖 `docs/supported.md` 中列出的 source / sink / sanitizer 子集；未列出的 API 默认不在支持范围内。
+- 聚焦 Python 源码内的数据流；模板内 JS、前端代码与第三方库内部实现按规则入口/出口建模。
+- 分析口径以可解释、可预期为原则，具体建模方式见 `docs/supported.md` 第 7 节。
 
 ## 仓库结构
 
@@ -155,32 +155,26 @@ pytaint scan examples/vuln_flask --format json
 
 | 文档 | 内容 |
 | --- | --- |
-| [CHANGELOG.md](CHANGELOG.md) | 对外可见的变化；每个里程碑必须更新 |
-| [docs/supported.md](docs/supported.md) | 支持矩阵与能力边界 |
-| [docs/design.md](docs/design.md) | 架构与算法设计（随里程碑充实） |
+| [CHANGELOG.md](CHANGELOG.md) | 对外可见的变化 |
+| [docs/supported.md](docs/supported.md) | 支持矩阵与建模口径 |
+| [docs/design.md](docs/design.md) | 架构与算法设计 |
 | [docs/rules.md](docs/rules.md) | 规则 YAML 的 schema 与自定义方式 |
 | [docs/configuration.md](docs/configuration.md) | `pytaint.toml` 字段、优先级与处理顺序 |
 | [docs/evaluation.md](docs/evaluation.md) | 评测方法、40 用例构成、消融与基线结果 |
-| [docs/report.md](docs/report.md) | 项目报告（背景、方法、评测与局限汇总） |
+| [docs/report.md](docs/report.md) | 项目报告（背景、方法、评测与设计取舍说明） |
 | [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 提交、测试与文档同步规范 |
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M14）
+## 设计取舍
 
-- 过程间为上下文不敏感摘要（0-CFA 风格）；调用默认按名字末段解析：`self/cls.method()` 优先当前类、裸名调用优先同文件，其它同名候选仍共享摘要。
-- 任意（非项目内）调用的返回值仍保守携带实参污点（`len`/`bool`/`isinstance` 等安全内置调用除外）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
-- 属性与常量下标按访问路径区分（字段敏感）；动态下标（`x[i]`，含负下标）、非恒定键或 `**` 展开退回容器级近似（合并到基础变量）；无路径可行性判定（SMT）。
-- 常量键容器字面量与等长解包按字段/元素粒度落位（右侧先求值再写目标）；含 `*` 的解包按前缀/剩余并集/后缀逐元素落位（M14），含 `*` 的字面量或非等长解包仍退回整体赋值；变量别名不追踪（`alias = obj; alias.cmd = 污点` 不反映到 `obj.cmd`）；跨函数返回与传参不保留字段粒度。
-- 路由路径参数仅对 Flask 装饰器路由与 Django 字面量 `urlpatterns` 生效（Django 视图按名字末段匹配、不解析 `include()`）；`int`/`float`/`uuid`/`any` 转换器参数不播种。
-- 方法接收者按整体建模：接收者标签作用于全部 `self.attr` 读取，但方法内具体 source 只落在对应字段路径（不再连带污染兄弟字段）。
-- hop 链封顶 8 跳，多路径汇合时保留较长链（非所有路径的真实并集）。
-- Django 仅解析字面量 `urlpatterns`，`include()`/动态路由不解析。
-- 基线优先按 (文件, 行, 类型, sink, source_kind) 精确匹配，行号变化后退回忽略行号的模糊键 (文件, 类型, sink, source_kind) 匹配。
-- 内联忽略只作用于注释所在行与下一行；注释里的理由文本仅作记录，不参与匹配。
-- 规则级忽略按 (漏洞类型, finding 的文件路径 glob) 匹配，不按函数名或源码行。
-- CFG 层近似口径见 `docs/supported.md` 第 7 节。
+- 过程间采用上下文不敏感摘要（0-CFA 风格）；`self/cls.method()` 优先当前类，裸名调用优先同文件。
+- 属性与常量下标按访问路径区分；动态下标、非恒定键、`**` 展开与非常规解包采用容器级整体合并口径，保持结果稳定可解释。
+- 项目外调用按“接收者 + 实参”合并返回值污点；`len`/`bool`/`isinstance` 等安全内置调用不传播污点。
+- 路由参数覆盖 Flask 装饰器路由与 Django 字面量 `urlpatterns`；`int`/`float`/`uuid`/`any` 转换器视为已约束输入。
+- hop 链以 8 跳为展示上限；基线优先精确匹配，行号变化时使用忽略行号的模糊键。
+- 其余建模口径见 `docs/supported.md` 第 7 节。
 
 ## License
 

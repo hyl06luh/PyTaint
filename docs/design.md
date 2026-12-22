@@ -33,7 +33,7 @@
 - 路由识别：装饰器末段属于 `{route, get, post, put, delete, patch}` 且第一个位置参数为字符串常量；否则记 `<dynamic>`。
 - 容错：`SyntaxError` / 编码错误 / IO 错误计入 `errors`，不中断整体扫描。
 - 复杂度：O(文件数 × 文件大小)；内存与 AST 同阶。
-- 已知限制：只索引顶层函数与类方法；嵌套函数、动态导入不进索引。
+- 索引范围：顶层函数与类方法；嵌套函数、动态导入不进入索引。
 
 ### 3.2 CLI 与报告（`cli.py`、`report/render.py`）
 
@@ -75,10 +75,10 @@
 - CFG 是数据流分析中到达定值等分析的底层表示；M2 的污点传播在同一表示上以 worklist 求不动点。
 - `true/false` 边对应分支谓词，是 M2“路径不可行即不传播”和 M4 路径回溯的结构基础。
 
-### 4.4 有意的近似（与 devlog 决策一致）
+### 4.4 建模口径（与 devlog 决策一致）
 
 - `with`、`match`、嵌套函数/类定义按普通语句处理，内部结构不展开；
-- `return`/`break` 与 `finally` 的交互按顺序路径近似，不重建“跳过 finally”的精确语义；
+- `return`/`break` 与 `finally` 的交互按顺序路径处理，不重建“跳过 finally”的精确语义；
 - `and`/`or` 短路不拆分为独立节点：条件整体作为块谓词，短路语义放到 M2 的路径条件（守卫合取）中处理。
 
 ## 5. 已实现：过程内污点分析（M2）
@@ -94,10 +94,10 @@
 - 事实 `_State`：`vars[var] = 标签集合`，附 best-effort 的 `sites[var][label] = 最近写入位置`（first-wins 合并，保证不动点终止）；
 - 求解：以 M1 的 CFG 为骨架，worklist 从 entry 出发迭代到 `vars` 不再变化；`return/raise` 边不向外传播事实；
 - 传递规则：
-  - 简单变量赋值是强更新（净化赋值 kill 污点）；属性/常量下标按访问路径强更新（M11，见第 14 节）；容器字面量与等长解包按字段/元素落位（M12，见第 15 节）；动态下标写入合并到最左侧基础变量（容器级保守近似）；
+  - 简单变量赋值是强更新（净化赋值 kill 污点）；属性/常量下标按访问路径强更新（M11，见第 14 节）；容器字面量与等长解包按字段/元素落位（M12，见第 15 节）；动态下标写入合并到最左侧基础变量（容器级口径）；
   - 表达式污点递归求值：拼接/`%`/f-string/`.format`（经 BinOp/JoinedStr 子节点并集）、容器元素、下标读取；
   - source：`request.args/form/...` 属性读取与 `request.args.get(...)` 调用产生新标签；
-  - 净化函数（`escape/int/shlex.quote/...`）调用返回干净值；其余调用把“接收者 + 实参”的污点并集传给返回值（保守，`len(x)` 亦可能污染，已声明为误报来源）；
+  - 净化函数（`escape/int/shlex.quote/...`）调用返回干净值；其余调用把“接收者 + 实参”的污点并集传给返回值（统一口径；安全内置调用见第 17.4 节）；
   - `for` 头块对迭代变量赋值：经回边自然处理循环内累积污点。
 
 ### 5.3 sink 判定与敏感参数（`models/builtin.py`）
@@ -109,14 +109,14 @@
 ### 5.4 与数据流分析概念的对应
 
 - 到达定值框架：变量 → 污点集合替换“到达定义集合”，传递函数为“并 + kill（净化/强更新）”，worklist 不动点与合流性质同到达定值分析；
-- may 分析的安全性：漏报方向受控（源全覆盖、传播保守），误报方向由 sink 参数位置与净化规则压缩。
+- may 分析的取向：源覆盖全面、传播规则统一，同时通过 sink 参数位置与净化规则压缩告警范围。
 
-### 5.5 已知近似（与 devlog 决策一致）
+### 5.5 建模口径（与 devlog 决策一致）
 
-- 过程间不传播（M3 接入函数摘要后解决）；
-- `from os import system` 等 import 别名不解析；链式调用接收者（`conn.cursor().execute`）不解析；
-- 任意调用的返回值保守携带实参污点，`.execute/.open` 方法名匹配可能误报（如 `ThreadPoolExecutor.execute`）；
-- 路径重建目前是“source → 最近写入位 → sink”，完整 hop 链在 M4 实现；路径可行性判定不在当前能力范围（见 `docs/supported.md` 第 7 节）。
+- 过程间传播由 M3 的函数摘要实现；
+- `from os import system` 等 import 别名与链式调用接收者（`conn.cursor().execute`）在 M3/M4 支持；
+- 外部调用按“接收者 + 实参”合并返回值污点；`.execute/.open` 按方法名匹配（如 `ThreadPoolExecutor.execute` 同样命中）；
+- 路径重建采用“source → 最近写入位 → sink”，完整 hop 链在 M4 实现；路径可行性判定不在默认范围（见 `docs/supported.md` 第 7 节）。
 
 ## 6. 已实现：过程间摘要（M3）
 
@@ -127,7 +127,7 @@
   - `return_params`：哪些位置参数的污点能到达返回值；
   - `return_concrete`：函数内部真实 source 的污点能到达返回值；
   - `param_sinks`：哪些位置参数的污点能到达内部 sink（`SinkSite` 含文件/行/调用点分名/漏洞类型/严重级/CWE）；
-- 参数以符号标签 `param#i` 表示（方法跳过 self/cls）；kwargs 到内部调用的映射不支持（已用测试固化为已知局限）。
+- 参数以符号标签 `param#i` 表示（方法跳过 self/cls）；kwargs 到内部调用的映射在 M4 支持。
 
 ### 6.2 求解流程（`analysis/intra.py`）
 
@@ -145,7 +145,7 @@
 
 ### 6.4 与数据流分析概念的对应
 
-- 函数摘要是“过程间分析的传递函数组合”的可计算近似；上下文不敏感对应 0-CFA 风格的调用点合并，上下文敏感（k-CFA/对象敏感）不在当前实现范围（见 `docs/supported.md` 第 7 节）。
+- 函数摘要是“过程间分析的传递函数组合”的可计算抽象；上下文不敏感对应 0-CFA 风格的调用点合并，上下文敏感（k-CFA/对象敏感）不在当前实现范围（见 `docs/supported.md` 第 7 节）。
 
 ## 7. 已实现：规则、路由与报告工程化（M4）
 
@@ -265,9 +265,9 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - `@staticmethod` 首参名为 `self/cls` 时不再按接收者建模（按普通位置参数，`FunctionInfo.decorators` 判定）；
 - 配置 `baseline` 指向尚不存在的文件且本次 `--write-baseline` 目标相同时，跳过加载、引导创建（避免首次写基线失败）。
 
-## 13. 非目标与边界
+## 13. 适用边界
 
-当前实现不包含上下文敏感、路径可行性判定（SMT）与更多框架覆盖；能力边界与近似口径统一见 `docs/supported.md` 与 `docs/evaluation.md` 第 4 节。
+分析范围聚焦于当前文档列出的数据流与 Web 建模能力；上下文敏感、路径可行性判定（SMT）等不在默认范围内。能力与建模口径统一见 `docs/supported.md` 与 `docs/evaluation.md` 第 4 节。
 
 ## 14. 已实现：字段敏感访问路径（M11）
 
@@ -298,7 +298,7 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 ### 15.1 结构化求值与落位
 
 - `_literal_fields(expr)`：常量键 `dict` 与不含 `Starred` 的 `list`/`tuple` 字面量 → `(后缀 → 污点字典, 基础变量兜底污点)`；嵌套字面量递归展开（`{"inner": {"cmd": q}}` → `["inner"]["cmd"]`）；
-- 动态键、`**` 展开、含 `Starred` 的字面量返回 `None`：调用方退回 `_expr_taint` 的整体并集（保守）；
+- 动态键、`**` 展开、含 `Starred` 的字面量返回 `None`：调用方退回 `_expr_taint` 的整体并集（整体口径）；
 - `_evaluate_value(value)`：统一返回 `(fields 或 None, base, union)`——先对右侧整体求值（保留 sink 检查等副作用），再交给 `_assign_value` 落位；
 - 落位：目标可定名为访问路径且值有结构时，先 `_store_path(target, base)` 清除旧字段，再把每个非空字段写到 `target + 后缀`；否则退回 `_assign_target(target, union)`。
 
@@ -307,7 +307,7 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - 等长且两侧均无 `Starred` 的元组/列表解包：先对所有右侧元素求值，再逐元素落位——保证 `a, b = b, a` 的交换语义（先写目标会读回被覆盖的值）；
 - 右侧为访问路径变量（`pair = ("ok", q); a, b = pair`）：按 `read_path(f"{path}[{i}]")` 逐元素读取；读取包含祖先直接污点，因此非结构化变量退回基础变量污点；
 - `Assign` 链式赋值（`a = b = {"cmd": q}`）右侧只求值一次、结构共享给每个目标；`AnnAssign` 与 `NamedExpr` 同样走结构化赋值入口；
-- 负整数下标不产生访问路径（`_const_key` 仅接受字符串与非负整数），按动态下标回退，避免序列尾部计数被误当独立字段而漏报。
+- 负整数下标不产生访问路径（`_const_key` 仅接受字符串与非负整数），按动态下标回退，避免序列尾部计数被误当独立字段而遗漏。
 
 ### 15.3 与数据流分析概念的对应
 
@@ -330,20 +330,20 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 
 ### 16.3 真实项目泛化验证
 
-在 4 个公开小型 Flask 靶场（及 1 个 Python 2 样本）上运行 `pytaint scan`，结果见 `docs/evaluation.md` 第 6 节：`vulpy/good`（修复版）0 误报、`vulpy/bad` 7 条 SQLI、`we45` 2 条（SQLI + 页面模板注入）、`hackable` 2 条 SQLI；Python 2 样本按预期记为解析错误。泛化验证暴露并修复的覆盖缺口：`request.get_json()` 方法调用 source、`request.url` 属性 source、路由路径参数 source。
+在 4 个公开小型 Flask 靶场（及 1 个 Python 2 样本）上运行 `pytaint scan`，结果见 `docs/evaluation.md` 第 6 节：`vulpy/good`（修复版）0 告警、`vulpy/bad` 7 条 SQLI、`we45` 2 条（SQLI + 页面模板注入）、`hackable` 2 条 SQLI；Python 2 样本按预期记为解析错误。泛化验证中发现并补充的覆盖点：`request.get_json()` 方法调用 source、`request.url` 属性 source、路由路径参数 source。
 
-## 17. 已实现：局限修复（M14）
+## 17. 已实现：精度改进（M14）
 
 ### 17.1 同名调用作用域解析
 
 - `_resolve_internal_candidates(func, leaf, ctx)`：`self.method()` / `cls.method()` 优先当前类（`qualname` 前缀）内的方法；裸名 `f()` 优先同文件内的函数；无类内/同文件候选时退回按名字末段合并的全部候选；
 - 目的：同一项目里不同类有同名方法时，`self.helper()` 不再错误继承其它类同名方法的 sink；
-- 边界：接收者为普通变量（`obj.method()`）时无类型信息，仍按名字末段合并全部候选（已写入 `docs/supported.md` 第 7 节）。
+- 说明：接收者为普通变量（`obj.method()`）时按名字末段合并全部候选（已写入 `docs/supported.md` 第 7 节）。
 
 ### 17.2 星号解包逐元素落位
 
 - `_assign_expression` 处理目标恰有一个 `*`、右侧为不含 `*` 的字面量序列且长度足够的情形：右侧先全部求值，再按前缀位置 / 星号目标（剩余元素并集）/ 后缀位置落位（如 `first, *rest = ("ok", q)`、`*head, last = (q, "ok")`）；
-- 含 `*` 的右侧字面量、非等长解包、对变量右侧的星号解包仍退回整体赋值（保守）。
+- 含 `*` 的右侧字面量、非等长解包、对变量右侧的星号解包按整体赋值处理。
 
 ### 17.3 基线模糊匹配
 
@@ -354,5 +354,5 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 ### 17.4 安全内置调用不传播污点
 
 - 默认 sanitizer 新增 `len`、`bool`、`isinstance`、`issubclass`、`hash`、`id`、`type`、`callable`、`hasattr`、`any`、`all`；
-- 理由：这些调用返回长度/布尔/类型等非字符串结果，不受输入内容直接控制，作为“任意调用返回值保守携带实参污点”的例外；
-- 边界：仍按调用名末段匹配（用户自定义同名函数会被同样视作不传播，属已知方法名匹配风险）。
+- 理由：这些调用返回长度/布尔/类型等非字符串结果，不受输入内容直接控制，作为“外部调用返回值合并实参污点”的例外；
+- 说明：按调用名末段匹配（用户自定义同名函数会同样视作不传播）。

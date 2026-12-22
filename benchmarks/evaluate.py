@@ -177,7 +177,7 @@ def ablation(cases: list[Case]) -> dict:
 
 
 def type_breakdown(cases: list[Case], details: list[dict]) -> dict:
-    """按漏洞类型统计（正例覆盖与误报来源）。"""
+    """按漏洞类型统计（正例覆盖与额外告警来源）。"""
     stats: dict[str, dict[str, int]] = {}
     detail_map = {d["case"]: d for d in details}
     for case in cases:

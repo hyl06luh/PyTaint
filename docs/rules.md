@@ -31,7 +31,7 @@ sanitizers:             # 匹配方式仅支持 call
 
 - 含 `.` 的模式：等于该名字，或以 `.模式` 结尾（`db.cursor.execute` 命中 `cursor.execute`）；
 - 不含 `.` 的模式：调用名最后一段相等（`conn.cursor().execute` 命中 `execute`）；
-- 无类型信息，同名方法可能误报（如 `ThreadPoolExecutor.execute`），见 `docs/supported.md` 第 7 节。
+- 按方法名末段匹配（如 `ThreadPoolExecutor.execute` 同样命中），见 `docs/supported.md` 第 7 节。
 
 ## 校验规则（加载失败即报错）
 

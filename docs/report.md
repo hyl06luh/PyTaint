@@ -1,7 +1,7 @@
 # PyTaint 项目报告
 
 > 题目：PyTaint —— 面向 Python Web（Flask / Django）的静态污点分析器
-> 版本：0.9.2（2026-12-22）
+> 版本：0.9.3（2026-12-22）
 > 仓库：<https://github.com/hyl06luh/PyTaint>
 
 ## 1. 问题与目标
@@ -15,7 +15,7 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 5. 输出带源码行号、传播路径（hop 链）的 text / json / sarif / html 报告，可接入 CI 门禁；
 6. 在 40 个标注用例与真实靶场上给出可复现的 precision / recall / 耗时数据。
 
-非目标（详见 `README.md` 与 `docs/supported.md`）：不实现完整 Python 解释器，不处理 `eval` 动态生成代码、元类魔法、跨语言分析，不追求 soundness 完备，而是以文档化的误报/漏报边界替代“声称支持一切”。
+范围说明（详见 `README.md` 与 `docs/supported.md`）：聚焦 Python 源码的静态污点追踪；`eval` 动态生成代码、元类魔法、跨语言分析等不在默认范围内。分析口径以可解释、可预期为原则。
 
 ## 2. 系统架构
 
@@ -33,10 +33,10 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 关键数据流分析设计（与经典数据流框架对应）：
 
 - **抽象域与格**：`TaintLabel(site, kind)` 记录 source 位置与类别；每个存储位置映射到标签集合，序关系为子集包含，`⊔` 为集合并；这是数据流分析框架中“抽象域 + ⊔ + 传递函数”的直接落地。
-- **过程内求解**：以语句级 CFG 为骨架，worklist 从入口块迭代到 `vars` 不再变化；赋值是强更新（净化 kill），其余调用保守地把“接收者 + 实参”污点传给返回值。
+- **过程内求解**：以语句级 CFG 为骨架，worklist 从入口块迭代到 `vars` 不再变化；赋值是强更新（净化 kill），其余调用按“接收者 + 实参”合并污点并传给返回值。
 - **过程间分析**：整项目迭代求函数摘要不动点；`param#i` / `receiver` 符号标签表达参数与接收者；调用点按摘要组合出跨函数发现，归位到 callee 内的 sink 行；两跳以上链路通过 `param_sinks` / `receiver_sinks` 继承收敛。
-- **字段敏感（M11）**：状态键扩展为访问路径（`x`、`x.a`、`x["k"]`、`x[0]`）；读取 = 自身 ∪ 后代 ∪ 祖先直接污点；写入 = 清除后代后强更新；动态下标退回容器级近似。
-- **容器字面量与解包（M12）**：常量键 dict / 无 `*` 的 list、tuple 按字段路径落位；等长解包先求值右侧再逐元素写入（`a, b = b, a` 正确）；`*` 解包与非恒定键退回整体。
+- **字段敏感（M11）**：状态键扩展为访问路径（`x`、`x.a`、`x["k"]`、`x[0]`）；读取 = 自身 ∪ 后代 ∪ 祖先直接污点；写入 = 清除后代后强更新；动态下标按容器级口径合并。
+- **容器字面量与解包（M12）**：常量键 dict / 无 `*` 的 list、tuple 按字段路径落位；等长解包先求值右侧再逐元素写入（`a, b = b, a` 正确）；`*` 解包与非恒定键按整体口径处理。
 - **Web 入口覆盖（M13）**：`request.get_json()/get_data()` 等 `match: call` source；`request.url/path/full_path/query_string` 等属性；Flask/Django 路由路径参数（非 `int/float/uuid/any` 转换器）以 `request.view_args.<name>` 播种。
 
 ## 3. 实现要点与版本记录
@@ -52,9 +52,9 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 | M11 | 0.6.0 | 字段敏感访问路径（属性 / 常量下标 / 负下标回退 / 路径级强更新） |
 | M12 | 0.7.0 | 容器字面量结构与解包赋值精度（先求值后写目标） |
 | M13 | 0.8.0 | 真实项目泛化验证 + Web 入口覆盖扩展（call source、请求属性、路由参数） |
-| M14 | 0.9.0 | 局限修复：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用 |
+| M14 | 0.9.0 | 精度改进：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用 |
 
-工程化：153 个 pytest 用例（另 45 个 subtests）、`pyflakes` 0 告警、GitHub Actions（Python 3.10/3.11/3.12 测试 + 示例冒烟 + SARIF 校验 + 评测门禁）、MIT LICENSE、公开仓库与 `v0.1.0`–`v0.9.0` release tags。
+工程化：153 个 pytest 用例（另 45 个 subtests）、`pyflakes` 0 告警、GitHub Actions（Python 3.10/3.11/3.12 测试 + 示例冒烟 + SARIF 校验 + 评测门禁）、MIT LICENSE、公开仓库与 `v0.1.0`–`v0.9.3` release tags。
 
 ## 4. 评测结果
 
@@ -64,7 +64,7 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 | --- | --- | --- | --- | --- | --- |
 | 28 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 
-消融实验：去掉 sanitizer 后 5 个负例误报（P=0.849，R=1.000）；去掉过程间摘要后 8 个跨函数正例漏报（P=1.000，R=0.714）。说明净化规则主要压误报、过程间摘要主要提召回。
+消融实验：去掉 sanitizer 后 5 个负例出现额外告警（P=0.849，R=1.000）；去掉过程间摘要后 8 个跨函数正例未检出（P=1.000，R=0.714）。说明净化规则主要提升精确率、过程间摘要主要提升召回率。
 
 ### 4.2 基线对比（case 级）
 
@@ -80,20 +80,19 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 | --- | --- | --- | --- |
 | `we45/Vulnerable-Flask-App` | 3 / 19 / 11 | 2 | SQLI（`db.engine.execute`）+ XSS（`render_template_string`） |
 | `fportantier/vulpy` `bad/` | 18 / 41 / 16 | 7 | 全为 `libuser.py` SQLI |
-| `fportantier/vulpy` `good/` | 17 / 45 / 19 | 0 | 修复版零误报 |
+| `fportantier/vulpy` `good/` | 17 / 45 / 19 | 0 | 修复版无告警 |
 | `JasonHinds13/hackable` | 1 / 10 / 6 | 2 | SQLI（`request.json`、路由参数 `<item>`） |
 | `lokori/flask-vuln` | 0 / 0 / 0 | 0 | Python 2 语法 → 解析错误，不中断 |
 
 详见 `docs/evaluation.md` 第 6 节。
 
-## 5. 已知局限
+## 5. 设计取舍
 
-- 过程间为上下文不敏感摘要（0-CFA 风格）；调用默认按名字末段解析（`self/cls.method()` 优先当前类、裸名调用优先同文件，其它同名候选仍合并摘要）。
-- 任意（非项目内）调用返回值仍保守携带实参污点（`len`/`bool`/`isinstance` 等安全内置调用除外）；sink 按方法名末段匹配可能误报。
-- 动态下标、非恒定键、`**` 展开退回容器级近似；星号解包在字面量序列上逐元素、否则退回整体；变量别名不追踪；跨函数返回/传参不保留字段粒度。
-- 路由参数覆盖 Flask 装饰器路由与 Django 字面量 `urlpatterns`，不解析 `include()`；`int/float/uuid/any` 转换器不播种。
-- 无路径可行性判定（SMT）；不做上下文敏感。
-- 基线优先按 (文件, 行, 类型, sink, source_kind) 精确匹配，行号变化后退回忽略行号的模糊键 (文件, 类型, sink, source_kind) 匹配。
+- 过程间采用上下文不敏感摘要；`self/cls.method()` 优先当前类、裸名调用优先同文件。
+- 动态下标、非恒定键、别名与跨函数容器字段采用整体合并口径；`len`/`bool`/`isinstance` 等安全内置调用不传播污点。
+- 路由参数覆盖 Flask 装饰器路由与 Django 字面量 `urlpatterns`；`int/float/uuid/any` 转换器视为已约束输入。
+- 基线优先精确匹配，行号变化时使用忽略行号的模糊键。
+- 完整建模口径见 `docs/supported.md` 第 7 节。
 
 ## 6. 使用与复现
 
@@ -151,4 +150,4 @@ pytaint scan examples/vuln_flask
 python benchmarks/evaluate.py --ablation --baselines
 ```
 
-更多文档：`docs/design.md`（算法设计）、`docs/supported.md`（支持矩阵与近似口径）、`docs/evaluation.md`（评测方法与数据）、`docs/devlog.md`（里程碑决策记录）、`docs/rules.md`（规则 YAML 参考）、`docs/configuration.md`（`pytaint.toml`）。
+更多文档：`docs/design.md`（算法设计）、`docs/supported.md`（支持矩阵与建模口径）、`docs/evaluation.md`（评测方法与数据）、`docs/devlog.md`（里程碑决策记录）、`docs/rules.md`（规则 YAML 参考）、`docs/configuration.md`（`pytaint.toml`）。

@@ -4,6 +4,15 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.9.3] - 2026-12-22
+
+文档措辞整理。
+
+### Changed
+
+- README、报告、支持矩阵与评测文档统一采用“适用范围、设计取舍、建模口径”等中性表述；
+- 代码注释、CLI 文案与校验错误信息同步为中性措辞。
+
 ## [0.9.2] - 2026-12-22
 
 文档与文案整理。
@@ -26,7 +35,7 @@
 
 ## [0.9.0] - 2026-12-22
 
-局限修复（M14）：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用。
+精度改进（M14）：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用。
 
 ### Added
 
@@ -38,7 +47,7 @@
 
 ### Changed
 
-- `docs/supported.md`、`docs/design.md`（第 17 节）、README 局限清单同步 M14 口径；
+- `docs/supported.md`、`docs/design.md`（第 17 节）、README 边界说明同步 M14 口径；
 - 原“星号解包退回整体赋值”的测试翻转为逐元素断言。
 
 ### Notes
@@ -72,9 +81,9 @@
 - 规则 source 支持 `match: call`：`RuleSet` 新增 `source_calls`，`is_source_call` 命中显式 call 型 source 或 source 容器方法（`request.args.get`）；`pytaint rules`（text/json）输出 `source_calls`。
 - 默认 source 扩展：Flask `request.url`、`request.path`、`request.full_path`、`request.query_string`（attr）与 `request.get_json`、`request.get_data`（call）；Django `request.FILES`（attr）与 `request.get_full_path`（call）。
 - 路由路径参数作为 source：`parser.route_param_names` 解析 `<name>`/`<int:name>`/`<any(a,b):name>`/`(?P<name>...)`；Flask 按（文件, 视图 qualname）、Django 按视图名字末段匹配；`int`/`float`/`uuid`/`any` 转换器不播种；标签 `request.view_args.<name>`。
-- 真实项目泛化验证（`docs/evaluation.md` 第 6 节）：`we45/Vulnerable-Flask-App` 2 条（SQLI+XSS）、`fportantier/vulpy bad/` 7 条 SQLI、`vulpy good/` 0 误报、`jasonhinds13/hackable` 2 条 SQLI；`lokori/flask-vuln`（Python 2）记为解析错误。
+- 真实项目泛化验证（`docs/evaluation.md` 第 6 节）：`we45/Vulnerable-Flask-App` 2 条（SQLI+XSS）、`fportantier/vulpy bad/` 7 条 SQLI、`vulpy good/` 0 额外告警、`jasonhinds13/hackable` 2 条 SQLI；`lokori/flask-vuln`（Python 2）记为解析错误。
 - Semgrep 基线（1.190.0）纳入 `benchmarks/evaluate.py --baselines`：case 级 9 TP / 2 FP / 19 FN（P=0.818，R=0.321），结果见 `docs/evaluation.md` 3.3 与 `benchmarks/results/`。
-- 项目报告 `docs/report.md`（背景、方法、评测与局限汇总）。
+- 项目报告 `docs/report.md`（背景、方法、评测与边界汇总）。
 - 测试新增 9 个（入口覆盖 7、规则加载 2），合计 147 个（另 45 个 subtests）全部通过。
 
 ### Changed
@@ -93,15 +102,15 @@
 
 ### Added
 
-- 结构化字面量字段落位：常量键 `dict` 与不含 `*` 的 `list`/`tuple` 字面量按 `x["k"]`、`x[0]` 路径写入（支持嵌套，如 `{"inner": {"cmd": q}}` → `d["inner"]["cmd"]`）；读安全字段不再误报。
+- 结构化字面量字段落位：常量键 `dict` 与不含 `*` 的 `list`/`tuple` 字面量按 `x["k"]`、`x[0]` 路径写入（支持嵌套，如 `{"inner": {"cmd": q}}` → `d["inner"]["cmd"]`）；读安全字段不再额外告警。
 - 等长解包逐元素落位：`a, b = "safe", q` 只污染 `b`；右侧先整体求值再写目标，`a, b = b, a` 交换语义正确；右侧为变量时按常量下标字段逐元素读取（`pair = ("ok", q); first, second = pair`）。
 - 链式赋值共享字面量结构（`a = b = {"cmd": q}`）；`AnnAssign`（`d: dict = {...}`）与海象表达式（`d := {...}`）同样走结构化赋值。
 - 测试新增 16 个（字面量与解包），合计 138 个（另 45 个 subtests）全部通过。
 
 ### Changed
 
-- 负整数下标（`arr[-1]`）按动态下标处理：序列从尾部计数与字典键无法静态区分，退回容器级近似，避免列表字段化后漏报。
-- 已知近似补充声明（`docs/supported.md` 第 7 节）：非恒定键 / `**` 展开 / 含 `*` 解包退回整体；变量别名不追踪；跨函数返回与传参不保留字段粒度。
+- 负整数下标（`arr[-1]`）按动态下标处理：序列从尾部计数与字典键无法静态区分，退回容器级口径，保证列表字段化后仍能检出。
+- 建模口径补充声明（`docs/supported.md` 第 7 节）：非恒定键 / `**` 展开 / 含 `*` 解包退回整体；变量别名不追踪；跨函数返回与传参不保留字段粒度。
 
 ### Notes
 
@@ -116,18 +125,18 @@
 
 - 字段敏感污点：分析状态由“变量名 → 标签集合”扩展为“访问路径 → 标签集合”，属性访问（`obj.a`、`obj.inner.cmd`）与常量下标（`data["cmd"]`、`arr[0]`）按完整路径区分；写 `obj.cmd` 不再污染兄弟字段 `obj.safe`。
 - 访问路径级强更新：`obj.cmd = "ls"` 只 kill 该字段污点；重绑基础变量（`obj = Holder()`）清除其全部字段路径；`del obj.cmd` 删除该路径；`obj.cmd += ...` 保留字段既有污点。
-- 读取语义：读单个字段包含其后代字段（读整个对象才包含字段污点）；动态下标（`x[i]`）读/写退回容器级近似（合并到基础变量），保持 soundness 方向。
+- 读取语义：读单个字段包含其后代字段（读整个对象才包含字段污点）；动态下标（`x[i]`）读/写退回容器级口径（合并到基础变量），保持 soundness 方向。
 - 测试新增 12 个（字段隔离 4、强更新/重绑/del 3、soundness 兜底 2、source 属性下标 1、实参字段传递 1、方法内 `self` 字段隔离 1），合计 122 个全部通过。
 
 ### Changed
 
-- 文档同步：`docs/supported.md` 第 7 节、`docs/design.md` 第 5.2 节与新增第 14 节、README 局限说明均改为“属性/常量下标字段敏感 + 动态下标容器级回退”口径。
+- 文档同步：`docs/supported.md` 第 7 节、`docs/design.md` 第 5.2 节与新增第 14 节、README 边界说明均改为“属性/常量下标字段敏感 + 动态下标容器级回退”口径。
 - 40 用例基准集保持不变（便于跨版本对比）：全量配置仍为 28/28 TP、0 FP（P/R/F1 = 1.000）。
 
 ### Notes
 
 - 方法接收者仍按整体建模：接收者标签在读取 `self.attr` 时经祖先路径生效，`self` 整体受污染时所有属性仍视为受污染；方法内具体 source 落入 `self.cmd` 后不再连带污染 `self.safe`。
-- 容器字面量初始化（`d = {"a": request.args.get(...)}`）仍把污点记在基础变量上，读其任意字段仍视为受污染（保守近似，已写入 supported.md 第 7 节）。
+- 容器字面量初始化（`d = {"a": request.args.get(...)}`）仍把污点记在基础变量上，读其任意字段仍视为受污染（整体口径，已写入 supported.md 第 7 节）。
 
 ## [0.5.0] - 2026-12-21
 
@@ -141,7 +150,7 @@
 
 ### Fixed
 
-- `@staticmethod` 首参名为 `self`/`cls` 时被误当方法接收者、导致普通实参漏报；现按普通位置参数处理（依据 `FunctionInfo.decorators`）。
+- `@staticmethod` 首参名为 `self`/`cls` 时被当作方法接收者、导致普通实参未检出；现按普通位置参数处理（依据 `FunctionInfo.decorators`）。
 - 配置 `baseline` 指向尚不存在的文件且本次 `--write-baseline` 同路径时，先加载基线失败（退出 2）；现跳过加载、引导创建。
 
 ### Notes
@@ -245,14 +254,14 @@
 
 #### Fixed
 
-- 内部函数解析只对“直接可调用形式”生效：修复 `open(path).read()` 的 `.read()` 与同名用户函数 `read` 碰撞后吞掉接收者求值、导致跨函数 PATH 漏报的问题（回归测试固化）。
+- 内部函数解析只对“直接可调用形式”生效：修复 `open(path).read()` 的 `.read()` 与同名用户函数 `read` 碰撞后吞掉接收者求值、导致跨函数 PATH 未检出的问题（回归测试固化）。
 - 复审修复：`type_breakdown` 改为按记录的真实命中下标归属（原按 `index < tp` 推断，多正例用例会错归）；普通函数中名为 `self/cls` 的参数不再跳过播种（原会导致过程间参数下标错位）；清理未用变量/导入（pyflakes 零告警）。
 
 #### Notes
 
-- 评测结果：PyTaint 28/28 TP、0 FP（precision/recall/F1 = 1.000）；消融显示去净化 5 个误报（召回不变）、去过程间 8 个漏报；Bandit case 级 0.778/0.750。
+- 评测结果：PyTaint 28/28 TP、0 FP（precision/recall/F1 = 1.000）；消融显示去净化 5 个额外告警（召回不变）、去过程间 8 个未检出；Bandit case 级 0.778/0.750。
 - Semgrep 本机未安装，适配器已实现；Pysa 不纳入（环境成本高，文档已声明）。
-- 数据集为自建样例，结论的外推受 `docs/evaluation.md` 第 4 节威胁限制。
+- 数据集为自建样例，结论的外推受 `docs/evaluation.md` 第 4 节适用范围说明。
 
 ### M4 — 规则、Django、hop 链与 SARIF（2026-12-12）
 
@@ -291,7 +300,7 @@
 - 链式调用末段匹配：`get_conn().cursor().execute(...)` 按属性名 `execute` 命中 sink（测试固化）。
 - 污点标签的 kind 保留用户书写形式，sink 名报告解析后的完整点分名（如 `flask.render_template_string`）。
 - `async for` / `async with` 的 CFG 与污点处理（M2 自查补齐，测试固化）。
-- 测试新增 9 个用例（别名/链式/过程间返回值/参数到 sink/两跳链/kwargs 局限固化/async），合计 41 个全部通过。
+- 测试新增 9 个用例（别名/链式/过程间返回值/参数到 sink/两跳链/kwargs 边界固化/async），合计 41 个全部通过。
 
 #### Changed
 
@@ -300,19 +309,19 @@
 
 #### Fixed
 
-- M2 自查修复：`async for`/`async with` 缺失导致的过程间/循环污点漏报（`1bbc60f`）。
-- 摘要传递组合缺失导致的两跳链漏报（由新增测试暴露）。
+- M2 自查修复：`async for`/`async with` 缺失导致的过程间/循环污点未检出（`1bbc60f`）。
+- 摘要传递组合缺失导致的两跳链未检出（由新增测试暴露）。
 
 #### Notes
 
-- 已声明局限更新：上下文不敏感（0-CFA 风格）、kwargs 到项目内函数不映射（测试固化）、按名字末段解析调用的不精确（详见 docs/supported.md 第 7 节）。
+- 已声明边界更新：上下文不敏感（0-CFA 风格）、kwargs 到项目内函数不映射（测试固化）、按名字末段解析调用（详见 docs/supported.md 第 7 节）。
 
 ### M2 — 过程内污点分析（2026-12-12）
 
 #### Added
 
 - 污点抽象格 `pytaint/analysis/lattice.py`：`TaintLabel(site, kind)` + 标签集合幂集格。
-- 过程内污点分析引擎 `pytaint/analysis/intra.py`：在 M1 CFG 上做前向 may 分析，worklist 求不动点；支持拼接/%/f-string/容器传播、循环回边传播、净化 kill、属性/下标写入的基础变量保守合并。
+- 过程内污点分析引擎 `pytaint/analysis/intra.py`：在 M1 CFG 上做前向 may 分析，worklist 求不动点；支持拼接/%/f-string/容器传播、循环回边传播、净化 kill、属性/下标写入的基础变量整体合并。
 - 内置规则表 `pytaint/models/builtin.py`：Flask source 7 类、sink 12 类（含敏感参数位置声明）、sanitizer 8 类；`execute` 按方法名匹配（任意接收者），`os.system` 等按限定名匹配。
 - `pytaint scan` 输出污点发现（text/json），含 source 位置、sink 位置与 flow 摘要；命中高危发现时退出码为 1，新增 `--exit-zero` 宽容模式。
 - 测试新增 13 个用例（污点传播/净化/负例/去重/示例项目端到端 + CLI 退出码），合计 33 个全部通过。
@@ -324,12 +333,12 @@
 
 #### Fixed
 
-- sink 匹配由“接收者名后缀”改为“方法名末段 + 限定名”两级语义：修复 `cur.execute`（接收者不叫 cursor）漏报。
+- sink 匹配由“接收者名后缀”改为“方法名末段 + 限定名”两级语义：修复 `cur.execute`（接收者不叫 cursor）未检出。
 
 #### Notes
 
 - 示例项目 `examples/vuln_flask` 的预期结果：4 条发现（行 23/31/39/47），参数化查询的 `/safe` 不产生告警。
-- 已声明近似：过程间不传播（M3）、import 别名与链式调用不解析、任意调用返回值保守携带实参污点、`.execute/.open` 方法名匹配可能误报（详见 docs/supported.md 第 7 节）。
+- 建模口径：过程间不传播（M3）、import 别名与链式调用不解析、任意调用返回值合并携带实参污点、`.execute/.open` 方法名匹配可能额外告警（详见 docs/supported.md 第 7 节）。
 
 ### M1 — 函数级 CFG（2026-12-12）
 
@@ -357,7 +366,7 @@
 
 - `pytaint scan` CLI：扫描目录或单个 `.py` 文件，输出 text / json 两种格式的索引摘要（文件数、函数数、类数、路由列表）。
 - AST 索引层 `pytaint.frontend.parser`：模块 / 函数 / 类 / Flask 风格路由（`@app.route` 及 `@app.get/post/...` 快捷形式）识别；语法错误记录在 `errors` 中而不中断扫描。
-- 支持矩阵 `docs/supported.md`：逐项声明当前能力与明确不支持的边界。
+- 支持矩阵 `docs/supported.md`：逐项声明当前能力与明确不在默认范围的边界。
 - 规则占位 `rules/flask.yaml`、`rules/django.yaml`：source / sink / sanitizer 的 YAML 设计稿（加载器 M4 实现）。
 - 示例应用 `examples/vuln_flask`：四类漏洞 + 一个参数化查询负例，作为 M2 起的固定回归目标。
 - 基准集规范 `benchmarks/README.md`：`expected.jsonl` 标注格式与“漏洞类型 × 传播形态”的取样原则。

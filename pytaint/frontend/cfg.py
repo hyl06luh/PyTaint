@@ -8,12 +8,12 @@ M1 范围与建模口径（详见 docs/design.md 第 4 节）：
 - 终止语句：``return`` / ``raise`` / ``break`` / ``continue``；
 - 每个函数带一个虚拟出口块（``exit``），终止语句与函数末尾都汇入它。
 
-已知近似（有意为之，均已记录）：
+建模口径（有意为之，均已记录）：
 
 - ``with`` 视为普通语句块，不单独建模上下文管理器的异常路径；
 - ``match``、嵌套函数/类定义视为普通语句块，内部结构不展开；
 - ``try`` 的异常边以“块”为粒度：从 try 体区域的每个块连到第一个 handler；
-- ``break``/``continue``/``return`` 与 ``finally`` 的交互按顺序路径近似，
+- ``break``/``continue``/``return`` 与 ``finally`` 的交互按顺序路径处理，
   不显式重建“跳过 finally”的精确语义。
 """
 
@@ -331,7 +331,7 @@ class _CFGBuilder:
                 for block_id in region_blocks:
                     self._edge(block_id, final_block, "except")
             final_frontier = self._build_seq(stmt.finalbody, [(final_block, "fall")], loop)
-            # 未处理异常经 finally 后向函数外传播（近似：单一出口边）
+            # 未处理异常经 finally 后向函数外传播（简化：单一出口边）
             self._record_exit_for(final_block, "raise")
             return final_frontier
 

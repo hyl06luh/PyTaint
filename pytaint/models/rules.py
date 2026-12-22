@@ -107,7 +107,7 @@ def load_ruleset(paths: Iterable[str | Path], base: RuleSet | None = None) -> Ru
             match = item.get("match", "attr")
             if match not in {"attr", "call"}:
                 raise ValueError(
-                    f"{path}: 不支持的 source match 类型 {match}（允许 ['attr', 'call']）"
+                    f"{path}: 无效的 source match 类型 {match}（允许 ['attr', 'call']）"
                 )
             name = _require_name(item, path)
             bucket = sources if match == "attr" else source_calls
@@ -150,7 +150,7 @@ def load_ruleset(paths: Iterable[str | Path], base: RuleSet | None = None) -> Ru
 
 def _require_match(item: dict, path: Path, allowed: set[str]) -> None:
     if item.get("match", "call") not in allowed:
-        raise ValueError(f"{path}: 不支持的 match 类型 {item.get('match')}（允许 {sorted(allowed)}）")
+        raise ValueError(f"{path}: 无效的 match 类型 {item.get('match')}（允许 {sorted(allowed)}）")
 
 
 def _require_name(item: dict, path: Path) -> str:

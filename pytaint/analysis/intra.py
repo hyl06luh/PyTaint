@@ -6,12 +6,12 @@ worklist 迭代到不动点。语义要点：
 - 函数参数视为未污染（污点只来自 HTTP 请求对象）；
 - 对简单变量的赋值是强更新（净化赋值会 kill 污点）；
 - 属性与常量下标按访问路径区分（M11 字段敏感）：写 ``obj.a`` 只更新
-  ``obj.a``，不影响兄弟字段；动态下标（``x[i]``）退回容器级近似，
+  ``obj.a``，不影响兄弟字段；动态下标（``x[i]``）按容器级口径合并，
   合并到最左侧基础变量；
 - 容器字面量（常量键 Dict、无 Starred 的 List/Tuple）的元素按字段路径
   落位，等长解包赋值先对右侧整体求值再逐元素写入（M12）；
 - 净化函数调用返回干净值（kill）；其余调用把“接收者 + 实参”的污点
-  传播给返回值（保守：``len(x)`` 也视为可能携带污点）；
+  传播给返回值（统一规则；安全内置调用见 docs/supported.md 第 7 节）；
 - sink 只检查声明的敏感参数位置（如 ``execute`` 只看 SQL 字符串），
   因此参数化查询天然是负例。
 
@@ -25,7 +25,7 @@ M3 过程间：
   仍能命中 ``os.system``）；链式调用（``get_conn().cursor().execute``）
   按属性名末段匹配 sink。
 
-已知近似详见 docs/design.md 5.5/6.1 与 docs/supported.md 第 7 节。
+建模口径详见 docs/design.md 5.5/6.1 与 docs/supported.md 第 7 节。
 """
 
 from __future__ import annotations
@@ -187,7 +187,7 @@ def _const_key(node: ast.AST) -> str | None:
     """常量下标键的规范文本（字符串/非负整数）。
 
     负整数下标在序列上从尾部计数、在字典上又是普通键，静态无法区分，
-    因此按动态下标处理（回退容器级近似），避免列表字段化后 ``arr[-1]`` 漏报。
+    因此按动态下标处理（回退容器级口径），保证列表字段化后 ``arr[-1]`` 仍被覆盖。
     """
     if isinstance(node, ast.Constant):
         if isinstance(node.value, str):
@@ -282,7 +282,7 @@ def _assign_target(
             base = _base_name(target)
             if base is None:
                 return
-            # 动态下标（如 x[i]）：无法定位字段，退回容器级保守近似
+            # 动态下标（如 x[i]）：无法定位字段，按容器级整体口径合并
             state.vars[base] = state.vars.get(base, EMPTY_TAINT) | taint
         if taint:
             _record_paths(state, taint, site)
@@ -292,7 +292,7 @@ def _source_attr_taint(node: ast.AST, ctx: _Context, lineno: int) -> TaintSet:
     """沿属性/下标链识别 source 属性标签（不读取变量状态）。
 
     字段敏感读取只查访问路径；``request.args["q"]`` 这类以 source 属性为
-    根的下标/属性链仍需显式识别 source，否则会漏报。
+    根的下标/属性链仍需显式识别 source，否则会遗漏该 source。
     """
     result: TaintSet = EMPTY_TAINT
     while isinstance(node, (ast.Attribute, ast.Subscript)):
@@ -516,7 +516,7 @@ def _expr_taint(
             return state.read_path(path) | index_taint | _source_attr_taint(
                 expr.value, ctx, lineno
             )
-        # 动态下标：无法定位字段，读取整个基础变量（容器级近似）
+        # 动态下标：无法定位字段，读取整个基础变量（容器级口径）
         return _expr_taint(expr.value, state, ctx, lineno) | index_taint
     if isinstance(expr, ast.Call):
         return _call_taint(expr, state, ctx, lineno)
@@ -527,7 +527,7 @@ def _expr_taint(
     if isinstance(expr, ast.Lambda):
         return EMPTY_TAINT  # 不分析 lambda 体（边界）
     if isinstance(expr, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
-        # 近似：不理解推导式内的绑定，保守合并 iter 与元素表达式
+        # 推导式：不展开内部绑定，合并 iter 与元素表达式
         taint: TaintSet = EMPTY_TAINT
         for generator in getattr(expr, "generators", []):
             taint |= _expr_taint(generator.iter, state, ctx, lineno)
@@ -839,7 +839,7 @@ def _exec_stmt(stmt: ast.stmt, state: _State, ctx: _Context) -> None:
             current = state.read_path(target_path)
             _assign_target(stmt.target, current | taint, state, ctx, stmt.lineno)
         else:
-            # 动态下标：容器级近似下基础变量的既有污点保留
+            # 动态下标：容器级口径下基础变量的既有污点保留
             _assign_target(stmt.target, taint, state, ctx, stmt.lineno)
     elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
         _assign_expression(stmt.target, stmt.value, state, ctx, stmt.lineno)
@@ -952,7 +952,7 @@ def analyze_function(
         state = _State()
         if block_id == cfg.entry:
             # 参数符号标签只播种在入口块：每个块都播种会让函数内对参数的
-            # 净化（强更新）失效，导致 callee 摘要被污染、调用方误报
+            # 净化（强更新）失效，导致 callee 摘要被污染、调用方出现额外告警
             state.merge(seed)
         for pred in cfg.predecessors(block_id):
             if pred in outs:
@@ -1031,7 +1031,7 @@ def analyze_project(
     """整项目分析：先迭代求摘要不动点，再做一次收集 findings 的最终遍。
 
     ``interprocedural=False`` 用于消融实验：不建调用索引、不传播摘要，
-    项目内调用退化为“接收者 + 实参”的保守规则。
+    项目内调用退化为“接收者 + 实参”的整体合并规则。
     """
     if cfgs is None:
         from pytaint.frontend.cfg import build_cfgs

@@ -624,7 +624,7 @@ class FieldSensitivityTest(unittest.TestCase):
                 os.system(data["whatever"])
             """
         )
-        # 动态下标无法定位字段：退回容器级近似（合并到基础变量），宁误报不漏报
+        # 动态下标无法定位字段：按容器级口径合并到基础变量
         self.assertEqual(len(findings), 1)
         self.assertEqual(findings[0].vuln_type, "CMDI")
 
@@ -856,7 +856,7 @@ class LiteralAndUnpackTest(unittest.TestCase):
                 os.system(d["safe"])
             """
         )
-        # 非恒定键无法定位字段：退回基础变量（保守）
+        # 非恒定键无法定位字段：按基础变量整体合并
         self.assertEqual(len(findings), 1)
 
     def test_dict_literal_spread_falls_back_to_container(self):
@@ -870,7 +870,7 @@ class LiteralAndUnpackTest(unittest.TestCase):
                 os.system(d["safe"])
             """
         )
-        # ** 展开的内容未知：污点记在基础变量上（保守）
+        # ** 展开的内容未知：污点记在基础变量上（整体口径）
         self.assertEqual(len(findings), 1)
 
     def test_chained_assignment_shares_literal_fields(self):
@@ -960,7 +960,7 @@ class LiteralAndUnpackTest(unittest.TestCase):
                 os.system(lst[-1])
             """
         )
-        # 负下标按动态下标回退：读取整个基础变量，不漏报
+        # 负下标按动态下标回退：读取整个基础变量，保证覆盖
         self.assertEqual(len(findings), 1)
 
     def test_dict_field_reassignment_kills_literal_taint(self):
