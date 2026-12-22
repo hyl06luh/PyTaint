@@ -9,7 +9,7 @@
   → [M0] 前端：ast 解析 + 模块/函数/路由索引（ProjectIndex）
   → [M1] CFG：函数内基本块与控制流边
   → [M2] 过程内污点数据流：前向 may 分析，worklist 求不动点
-  → [M3] 过程间：调用图 + 函数摘要（进阶：IFDS/CFL 可达性）
+  → [M3] 过程间：调用图 + 函数摘要
   → [M4] Web 语义：Flask/Django source / sink / sanitizer 规则（YAML）
   → [M4] 报告：路径回溯 + text/json/sarif
 ```
@@ -38,7 +38,7 @@
 ### 3.2 CLI 与报告（`cli.py`、`report/render.py`）
 
 - `scan` 子命令；`--format text|json`；路径不存在返回 2。
-- JSON 结构：`tool / target / stats / routes / findings / analysis / errors`，`findings` 与 `analysis` 字段自 M0 起固定存在，后续里程碑只填充不搬家，保证脚本兼容。
+- JSON 结构：`tool / target / stats / routes / findings / analysis / errors`，`findings` 与 `analysis` 字段自 M0 起固定存在，各版本只填充不搬家，保证脚本兼容。
 
 ## 4. 已实现：函数级 CFG（M1）
 
@@ -72,7 +72,7 @@
 
 ### 4.3 与数据流分析概念的对应
 
-- CFG 是数据流分析中到达定值等分析的底层表示；M2 的污点传播将在同一表示上以 worklist 求不动点。
+- CFG 是数据流分析中到达定值等分析的底层表示；M2 的污点传播在同一表示上以 worklist 求不动点。
 - `true/false` 边对应分支谓词，是 M2“路径不可行即不传播”和 M4 路径回溯的结构基础。
 
 ### 4.4 有意的近似（与 devlog 决策一致）
@@ -116,7 +116,7 @@
 - 过程间不传播（M3 接入函数摘要后解决）；
 - `from os import system` 等 import 别名不解析；链式调用接收者（`conn.cursor().execute`）不解析；
 - 任意调用的返回值保守携带实参污点，`.execute/.open` 方法名匹配可能误报（如 `ThreadPoolExecutor.execute`）；
-- 路径重建目前是“source → 最近写入位 → sink”，完整 hop 链与路径可行性判定分别留待 M3/M4。
+- 路径重建目前是“source → 最近写入位 → sink”，完整 hop 链在 M4 实现；路径可行性判定不在当前能力范围（见 `docs/supported.md` 第 7 节）。
 
 ## 6. 已实现：过程间摘要（M3）
 
@@ -145,7 +145,7 @@
 
 ### 6.4 与数据流分析概念的对应
 
-- 函数摘要是“过程间分析的传递函数组合”的可计算近似；上下文不敏感对应 0-CFA 风格的调用点合并，上下文敏感（k-CFA/对象敏感）留作后续开关。
+- 函数摘要是“过程间分析的传递函数组合”的可计算近似；上下文不敏感对应 0-CFA 风格的调用点合并，上下文敏感（k-CFA/对象敏感）不在当前实现范围（见 `docs/supported.md` 第 7 节）。
 
 ## 7. 已实现：规则、路由与报告工程化（M4）
 
@@ -173,11 +173,10 @@
 - 每条 result 带 `physicalLocation`（Windows 路径归一化为 `/`）与 `properties`（severity/cwe/source/sink）；
 - `hops` 映射为 `codeFlows.threadFlows.locations`，可直接在 GitHub Code Scanning 中展示传播链。
 
-## 8. 规划中的工作（M6）
+## 8. 发布（M6）
 
-- M5 已完成：40 用例评测、消融与 Bandit 对比，见 `docs/evaluation.md`；
-- M6 发布：README 收尾、版本号与 release tag、公开仓库检查；
-- 可选增量（未排期）：路径可行性（SMT）、上下文敏感开关（字段敏感访问路径已在 M11 完成，见第 14 节）。
+- M5 评测：40 用例评测、消融与 Bandit 对比，见 `docs/evaluation.md`；
+- M6 发布：README 收尾、版本号与 release tag、公开仓库检查。
 
 ## 9. 已实现：抑制、门禁与多格式输出（M7）
 
@@ -266,11 +265,9 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - `@staticmethod` 首参名为 `self/cls` 时不再按接收者建模（按普通位置参数，`FunctionInfo.decorators` 判定）；
 - 配置 `baseline` 指向尚不存在的文件且本次 `--write-baseline` 目标相同时，跳过加载、引导创建（避免首次写基线失败）。
 
-## 13. 规划中的工作（M15+）
+## 13. 非目标与边界
 
-- 可选增量：上下文敏感、SMT 路径可行性、更多真实项目/框架泛化验证；
-- 抑制/配置增强（可选）：多配置文件合并、`format` 默认值；
-- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值、按类型解析 `obj.method()`。
+当前实现不包含上下文敏感、路径可行性判定（SMT）与更多框架覆盖；能力边界与近似口径统一见 `docs/supported.md` 与 `docs/evaluation.md` 第 4 节。
 
 ## 14. 已实现：字段敏感访问路径（M11）
 
@@ -314,7 +311,7 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 
 ### 15.3 与数据流分析概念的对应
 
-- 继续细化抽象域：把“聚合值的构造”视为多个存储位置的同时定义，对应到达定值分析里对聚合/结构体字段的逐字段定义与 kill；
+- 细化抽象域：把“聚合值的构造”视为多个存储位置的同时定义，对应到达定值分析里对聚合/结构体字段的逐字段定义与 kill；
 - 解包赋值“右侧先全部求值再写目标”对应赋值语句的求值顺序（值语义），不是实现细节而是正确性前提。
 
 ## 16. 已实现：Web 入口覆盖扩展与真实项目验证（M13）
@@ -329,7 +326,7 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 
 - `frontend/parser.py` 新增 `route_param_names(path)`：解析 `<name>`、`<int:name>`、`<any(a,b):name>`、Django `(?P<name>...)`；`<dynamic>` 占位不产生参数；`int`/`float`/`uuid`/`any` 转换器把取值约束为数字/UUID/固定候选，不播种为字符串污点源；
 - `analysis/intra.py` 的 `_route_param_sources(index, cfgs)`：Flask 路由按（文件, 视图 qualname）匹配函数；Django 按 `view` 字符串名字末段匹配（不解析 `include()`）；为每个路由参数生成具体标签 `TaintLabel(site=路由文件:行, kind="request.view_args.<name>")`；
-- `_param_seed_state(cfg, route_params)` 将路由标签与符号参数标签（`param#i`）并集播种：函数内直达 sink 会产出具发现，经项目内调用也会按摘要传播，同时不破坏原有参数摘要语义。
+- `_param_seed_state(cfg, route_params)` 把路由标签与符号参数标签（`param#i`）并集播种：函数内直达 sink 会产出具发现，经项目内调用也会按摘要传播，同时不破坏原有参数摘要语义。
 
 ### 16.3 真实项目泛化验证
 

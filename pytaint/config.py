@@ -8,7 +8,7 @@
 - ``fail-on``：high / medium / low / none（默认 high）；
 - ``min-severity``：low / medium / high（默认 low，报告过滤的下限）。
 - ``ignore``：忽略规则表数组（``[[tool.pytaint.ignore]]``：``rule`` 为漏洞类型
-  或 ``*``、``path`` 为相对扫描根的 glob、``reason`` 可选）。
+  或 ``*``、``path`` 为相对扫描根的 glob、``reason`` 可省略）。
 
 CLI 显式参数优先于配置；``--config FILE`` 指定配置文件，``--no-config`` 关闭自动发现。
 """

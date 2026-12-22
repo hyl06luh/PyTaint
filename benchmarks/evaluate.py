@@ -213,7 +213,7 @@ def type_breakdown(cases: list[Case], details: list[dict]) -> dict:
 
 
 def baseline_table(cases: list[Case]) -> dict:
-    """可选的基线对比（Bandit / Semgrep）；未安装时标记 unavailable。"""
+    """基线对比（Bandit / Semgrep）；未安装时标记 unavailable。"""
     from benchmarks.baselines import run_bandit, run_semgrep
 
     results: dict[str, dict] = {}

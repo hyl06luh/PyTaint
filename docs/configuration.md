@@ -24,7 +24,7 @@ min-severity = "low"
 [[tool.pytaint.ignore]]
 rule = "SQLI"            # 漏洞类型（大写；"*" 表示全部）
 path = "legacy/*"        # 相对扫描根目录的 glob
-reason = "旧代码待迁移"   # 可选
+reason = "历史代码，已确认安全"   # 可省略
 ```
 
 顶层 `[pytaint]` 表同样被接受（与 `[tool.pytaint]` 等价）。
@@ -38,7 +38,7 @@ reason = "旧代码待迁移"   # 可选
 | `baseline` | string | 无 | 基线文件路径（相对配置文件目录解析） |
 | `fail-on` | `high`/`medium`/`low`/`none` | `high` | 退出码阈值 |
 | `min-severity` | `low`/`medium`/`high` | `low` | 报告过滤下限（低于该级别的发现不输出、不计入退出码与基线写入） |
-| `ignore` | 表数组 | `[]` | 规则级忽略：`rule`（漏洞类型或 `*`）+ `path`（相对扫描根 glob）+ 可选 `reason` |
+| `ignore` | 表数组 | `[]` | 规则级忽略：`rule`（漏洞类型或 `*`）+ `path`（相对扫描根 glob）+ 可省略 `reason` |
 
 ## 优先级与处理顺序
 

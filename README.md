@@ -4,7 +4,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**当前版本 0.9.1**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；同名调用作用域解析、星号解包逐元素、基线模糊匹配与安全内置调用不传播（M14）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
+**当前版本 0.9.2**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；同名调用作用域解析、星号解包逐元素、基线模糊匹配与安全内置调用不传播（M14）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ pytaint scan examples/vuln_flask --format html --exit-zero > report.html
 pytaint scan examples/vuln_flask --write-baseline pytaint-baseline.json
 pytaint scan examples/vuln_flask --baseline pytaint-baseline.json
 
-# 门禁阈值：默认 high；可选 medium / low / none
+# 门禁阈值：默认 high；可取值 medium / low / none
 pytaint scan examples/vuln_flask --fail-on medium
 
 # 查看当前加载的 source / sink / sanitizer
@@ -94,7 +94,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.9.1 — Python Web 污点分析器
+PyTaint 0.9.2 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -122,7 +122,7 @@ Python 文件: 1（解析失败 0）
 | source | Flask `request.args/form/json/cookies/headers/values/files/data/url/path/full_path/query_string` 与 `request.get_json()/get_data()`；Django `request.GET/POST/body/META/FILES` 与 `request.get_full_path()`；Flask/Django 路由路径参数（非数字/UUID 转换器） |
 | sink | SQL 执行、`os.system`/`subprocess`、`eval/exec`、`open`、`render_template_string`、反序列化（`pickle/yaml/marshal`） |
 | sanitizer | `escape`、`int/float`、`shlex.quote`、参数化查询识别（M2 起） |
-| 过程间 | 直接调用 + 函数摘要（M3）；上下文敏感为进阶项 |
+| 过程间 | 直接调用 + 函数摘要（M3） |
 | 输出与集成 | text / json / sarif / html；内联忽略与基线；`--fail-on` 门禁；YAML 规则与 `rules` 子命令 |
 
 ## 明确的非目标

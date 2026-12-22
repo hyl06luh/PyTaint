@@ -77,7 +77,7 @@ class IgnoreRuleCliTest(unittest.TestCase):
                 "[[tool.pytaint.ignore]]\n"
                 'rule = "SQLI"\n'
                 'path = "legacy/*"\n'
-                'reason = "旧代码待迁移"\n',
+                'reason = "历史代码，已确认安全"\n',
                 encoding="utf-8",
             )
 

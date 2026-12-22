@@ -48,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     scan = subparsers.add_parser("scan", help="扫描一个 Python 项目目录或单个 .py 文件")
-    scan.add_argument("path", help="待扫描的目录或文件")
+    scan.add_argument("path", help="要扫描的目录或文件")
     scan.add_argument(
         "--format",
         choices=("text", "json", "sarif", "html"),
@@ -107,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_config_args(scan)
 
     cfg = subparsers.add_parser("cfg", help="构建函数级控制流图（M1）")
-    cfg.add_argument("path", help="待扫描的目录或文件")
+    cfg.add_argument("path", help="要扫描的目录或文件")
     cfg.add_argument(
         "--function",
         help="只输出指定函数（按函数名或限定名匹配）",

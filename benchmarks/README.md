@@ -27,8 +27,8 @@ benchmarks/
 | `type` | string | `SQLI` / `CMDI` / `PATH` / `XSS` / `CODE` / `DESER` |
 | `sink` | string | 命中的 sink 名称，如 `cursor.execute` |
 | `should_report` | bool | `true` 为正例；`false` 为负例（净化后不应报告） |
-| `source` | string | 可选的 source 描述，如 `request.args.get` |
-| `note` | string | 可选，标注理由 |
+| `source` | string | source 描述（可省略），如 `request.args.get` |
+| `note` | string | 标注理由（可省略） |
 
 示例：
 

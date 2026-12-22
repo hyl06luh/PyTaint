@@ -4,6 +4,16 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.9.2] - 2026-12-22
+
+文档与文案整理。
+
+### Changed
+
+- 文档统一为现状描述：移除过程性事项章节与外部大纲引用，清理过时的测试名引用；
+- CLI 路径参数帮助文案改为“要扫描的目录或文件”；示例忽略理由改为中性表述；
+- 配置字段注释统一为“可省略”表述。
+
 ## [0.9.1] - 2026-12-22
 
 全量复核修订。
@@ -16,7 +26,7 @@
 
 ## [0.9.0] - 2026-12-22
 
-局限修复迭代（M14）：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用。
+局限修复（M14）：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用。
 
 ### Added
 
@@ -100,7 +110,7 @@
 
 ## [0.6.0] - 2026-12-21
 
-分析方法迭代（M11）：字段敏感（访问路径）污点跟踪。
+分析方法改进（M11）：字段敏感（访问路径）污点跟踪。
 
 ### Added
 
@@ -121,11 +131,11 @@
 
 ## [0.5.0] - 2026-12-21
 
-规则级忽略迭代（M10），附带一轮全量代码复检修复。
+规则级忽略（M10），附带一轮全量代码复检修复。
 
 ### Added
 
-- 规则级忽略：`pytaint.toml` 的 `[[tool.pytaint.ignore]]`（`rule` 漏洞类型或 `*`、`path` 路径 glob、可选 `reason`）与 CLI `--ignore RULE:PATTERN`（可重复，出现时替换配置）；被忽略的发现计入“已抑制”统计与 `stats.suppressed`。
+- 规则级忽略：`pytaint.toml` 的 `[[tool.pytaint.ignore]]`（`rule` 漏洞类型或 `*`、`path` 路径 glob、可省略 `reason`）与 CLI `--ignore RULE:PATTERN`（可重复，出现时替换配置）；被忽略的发现计入“已抑制”统计与 `stats.suppressed`。
 - 处理顺序扩展：内联忽略 → 基线抑制 → 规则级忽略 → `min-severity` → 渲染 / 写基线 / 退出码（`docs/configuration.md` 已更新）。
 - 测试新增 9 个（规则忽略 7、复检回归 2），合计 110 个全部通过。
 
@@ -140,7 +150,7 @@
 
 ## [0.4.0] - 2026-12-21
 
-分析方法迭代（M9）：方法接收者（`self`）污点建模。
+分析方法改进（M9）：方法接收者（`self`）污点建模。
 
 ### Added
 
@@ -151,12 +161,12 @@
 
 ### Notes
 
-- 接收者按整体建模（`self` 上任一属性被污染即视为 `self` 受污染），不区分属性（字段敏感仍未实现）。
+- 接收者按整体建模（`self` 上任一属性被污染即视为 `self` 受污染），不区分属性（字段敏感在 0.6.0 实现）。
 - 多级接收者链（`self.inner()`）的 flow 只显示最外层调用点，但 sink 行号仍归位到内层 sink（已写入 supported.md 第 7 节）。
 
 ## [0.3.0] - 2026-12-20
 
-配置化迭代（M8）：面向真实项目的项目级配置与过滤。
+配置化改进（M8）：面向真实项目的项目级配置与过滤。
 
 ### Added
 
@@ -172,7 +182,7 @@
 
 ## [0.2.0] - 2026-12-20
 
-可用性迭代（M7）：让工具能接入日常 CI 流程。
+可用性改进（M7）：让工具能接入日常 CI 流程。
 
 ### Added
 
@@ -241,7 +251,7 @@
 #### Notes
 
 - 评测结果：PyTaint 28/28 TP、0 FP（precision/recall/F1 = 1.000）；消融显示去净化 5 个误报（召回不变）、去过程间 8 个漏报；Bandit case 级 0.778/0.750。
-- Semgrep 本机未安装，适配器保留；Pysa 未纳入（环境成本高，文档已声明）。
+- Semgrep 本机未安装，适配器已实现；Pysa 不纳入（环境成本高，文档已声明）。
 - 数据集为自建样例，结论的外推受 `docs/evaluation.md` 第 4 节威胁限制。
 
 ### M4 — 规则、Django、hop 链与 SARIF（2026-12-12）
@@ -268,7 +278,7 @@
 #### Notes
 
 - SARIF 的 `codeFlows` 依赖 M4 的 hops；无 hops 的发现不输出 codeFlows。
-- 上下文本敏感、字段敏感与路径可行性（SMT）仍未实现，见 docs/supported.md 第 7 节。
+- 上下文敏感、字段敏感与路径可行性（SMT）不在本版本支持范围，见 docs/supported.md 第 7 节。
 
 ### M3 — 过程间摘要（2026-12-12）
 
@@ -347,7 +357,7 @@
 
 - `pytaint scan` CLI：扫描目录或单个 `.py` 文件，输出 text / json 两种格式的索引摘要（文件数、函数数、类数、路由列表）。
 - AST 索引层 `pytaint.frontend.parser`：模块 / 函数 / 类 / Flask 风格路由（`@app.route` 及 `@app.get/post/...` 快捷形式）识别；语法错误记录在 `errors` 中而不中断扫描。
-- 支持矩阵 `docs/supported.md`：逐项声明当前能力、计划能力与明确不支持的边界。
+- 支持矩阵 `docs/supported.md`：逐项声明当前能力与明确不支持的边界。
 - 规则占位 `rules/flask.yaml`、`rules/django.yaml`：source / sink / sanitizer 的 YAML 设计稿（加载器 M4 实现）。
 - 示例应用 `examples/vuln_flask`：四类漏洞 + 一个参数化查询负例，作为 M2 起的固定回归目标。
 - 基准集规范 `benchmarks/README.md`：`expected.jsonl` 标注格式与“漏洞类型 × 传播形态”的取样原则。
@@ -361,5 +371,5 @@
 
 ### Notes
 
-- M0 阶段 `findings` 恒为空数组，`analysis.enabled` 为 `false`；污点分析自 M2 起接入，届时本文件将新增 `Changed` 条目。
+- M0 阶段 `findings` 恒为空数组，`analysis.enabled` 为 `false`；污点分析自 M2 起接入，见 M2 的 `Changed` 条目。
 - 安装方式：`python -m pip install -e .`；如本机 setuptools 较旧，可加 `--no-build-isolation`。

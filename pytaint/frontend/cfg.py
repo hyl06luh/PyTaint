@@ -125,7 +125,7 @@ class _CFGBuilder:
     def __init__(self) -> None:
         self.blocks: list[Block] = []
         self.edges: list[Edge] = []
-        # 已结束循环收集到的 break 跳转：等待连接到循环之后的第一个块
+        # 已结束循环收集到的 break 跳转：在循环结束后连接到第一个块
         self.pending_jumps: list[tuple[int, str]] = []
         self.exit_id: int | None = None
         self.entry = self._new_block("entry")

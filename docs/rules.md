@@ -17,10 +17,10 @@ sources:                # match: attr（属性读取，缺省）或 call（方�
 sinks:                  # 匹配方式仅支持 call（函数/方法调用）
   - match: call
     name: execute       # 不含 . 的模式按调用名末段匹配（任意接收者的 .execute）
-    type: SQLI          # 可选：漏洞类型标识（省略时按名字推断）
+    type: SQLI          # 可省略：漏洞类型标识（省略时按名字推断）
     severity: high      # 必填：high / medium / low
     cwe: CWE-89         # 必填
-    positions: [0]      # 可选：只检查第 0 个位置参数；省略表示全部位置与关键字参数
+    positions: [0]      # 可省略：只检查第 0 个位置参数；省略表示全部位置与关键字参数
 
 sanitizers:             # 匹配方式仅支持 call
   - match: call

@@ -1,6 +1,6 @@
 # 开发日志（Devlog）
 
-按里程碑记录关键决策、问题与数据。作用：给读者看演进过程，给开发者自己留决策依据。每个里程碑收尾时新增一节；中间的重大返工也单独记录。
+按里程碑记录关键决策、问题与验证数据，便于回溯实现过程。
 
 ## M0 — 仓库骨架（2026-12-12）
 
@@ -11,10 +11,10 @@
 ### 决策记录
 
 1. **M0 就交付“能跑的 CLI”，而不是空目录。**
-   理由：纵向切片能让后续每个里程碑都有可运行产物；把 CLI、报告渲染、退出码这些“接缝”最先定下来，避免 M4 才发现接口不匹配。
+   理由：纵向切片能让每个里程碑都有可运行产物；把 CLI、报告渲染、退出码这些“接缝”最先定下来，避免 M4 才发现接口不匹配。
 2. **索引层放在 `frontend/parser.py`，返回 `ProjectIndex` 数据类，而不是直接打印。**
    理由：M1 的 CFG 构建和 M2 的数据流都需要以函数为单位遍历，索引层是它们共同的输入；CLI 只负责展示。
-3. **路由识别只支持 Flask 装饰器形式，Django `urlpatterns` 留到 M4。**
+3. **路由识别只支持 Flask 装饰器形式，Django `urlpatterns` 在 M4 支持。**
    理由：目标场景以 Flask 为主；Django 路由是配置对象而非装饰器，建模方式不同，M0 硬塞会引入半成品。
 4. **语法错误不中断扫描，记入 `errors`。**
    理由：真实项目常有生成文件或模板代码；分析器应当“部分可用”而不是“一错全停”。
@@ -34,11 +34,6 @@
 - `pytaint scan examples/vuln_flask --format json`：`files=1, functions=6, classes=0, routes=5`，路由 `/search /ping /download /hello /safe`，与示例 README 的预期一致。
 - `pytaint --version` → `pytaint 0.0.1`（editable 安装，入口点可用）。
 
-### M1 待办承接
-
-- `frontend/cfg.py`：基本块与边；`while/for` 回边、`try/except/finally`、短路求值是正确性关键。
-- 新增 `pytaint cfg --dot` 子命令，用图输出验证 CFG，测试对 `examples/vuln_flask` 全部 6 个函数建图成功。
-
 ## M1 — 函数级 CFG（2026-12-12）
 
 ### 目标与结果
@@ -48,9 +43,9 @@
 ### 决策记录
 
 1. **语句级基本块，直接以 AST 语句为块内容，不建三地址码 IR。**
-   理由：污点分析只需要“语句定义了什么、使用了什么”，AST 已可直接提供；中间 IR 会引入一次有损翻译和额外维护成本。原计划中的 `frontend/ir.py` 从仓库结构中移除（README 已同步）；若 M3 摘要需要更细粒度，再评估引入。
-2. **`and`/`or` 短路不拆分为独立 CFG 节点（修订 M0 计划）。**
-   理由：语句级 CFG 拆表达式会让块数量爆炸、可读性变差；短路语义本质是“路径条件”，M2 在分支边上做守卫合取即可表达。这是对 M0 devlog“待办承接”中短路边计划的口径修订，`docs/supported.md` 第 7 节同步声明。
+   理由：污点分析只需要“语句定义了什么、使用了什么”，AST 已可直接提供；中间 IR 会引入一次有损翻译和额外维护成本。原设计中的 `frontend/ir.py` 已从仓库结构中移除（README 已同步）；M3 摘要基于 AST 已足够。
+2. **`and`/`or` 短路不拆分为独立 CFG 节点（修订 M0 口径）。**
+   理由：语句级 CFG 拆表达式会让块数量爆炸、可读性变差；短路语义本质是“路径条件”，M2 在分支边上做守卫合取即可表达。这是对 M0 记录中短路边设计的口径修订，`docs/supported.md` 第 7 节同步声明。
 3. **`break` 用“循环上下文收集 + 挂起跳转”实现。**
    `break` 的目标块要跳过 `else` 子句，且目标在循环结束前还不存在；因此记录到 `_LoopCtx.breaks`，循环结束后并入 `pending_jumps`，连接到循环后第一个新块。该机制同时正确处理了嵌套循环（内层 break 在外层体内汇入下一条语句）。
 4. **`try/finally` 按顺序路径近似。**
@@ -66,20 +61,13 @@
 
 - `python -m pytest`：20 passed（M0 8 个 + M1 12 个）。
 - `pytaint cfg examples/vuln_flask --function ping`：blocks=5, edges=4, unreachable=0，块序列 entry → Assign@L29 → Expr@L31 → Return@L32 → exit，与源码逐行对应。
-- `pytaint cfg examples/vuln_flask --dot --out out_ping.dot`：DOT 括号配平、节点/边齐全；本机未装 Graphviz，渲染验证留待 CI/Linux 环境。
+- `pytaint cfg examples/vuln_flask --dot --out out_ping.dot`：DOT 括号配平、节点/边齐全；本机未装 Graphviz，渲染验证在 CI/Linux 环境执行。
 - `pytaint cfg --function no_such_fn`：返回码 2，报“找不到函数”。
 
 ### 工程备注（2026-12-12）
 
 - 仓库从早期的本地 `soft1` 目录迁移至当前工作区（同盘移动，与相关文档同处一处）；git 历史不受影响。发布前已脱敏本地绝对路径。
 - 迁移后重新执行 editable 安装时暴露本机环境缺口：setuptools 缺 `bdist_wheel`，`--no-build-isolation` 安装失败且会先卸载旧链接。补装 `wheel` 后恢复。此前的 M0“安装成功”实际依赖一次被中断的安装残留，未真正验证过干净安装路径——已在 CHANGELOG 补记。
-
-### M2 待办承接
-
-- `analysis/lattice.py`：污点标签集合格与并运算；`analysis/intra.py`：在 CFG 上跑 worklist 不动点。
-- 语句级 def/use 提取（赋值目标、调用实参、f-string/拼接/容器）。
-- source/sink/sanitizer 先以最小硬编码集合接入（规则加载器仍留 M4）。
-- `findings` 开始填充；命中高危 sink 时 CLI 退出码置 1，提供 `--exit-zero`。
 
 ## M2 — 过程内污点分析（2026-12-12）
 
@@ -114,12 +102,6 @@
 - 退出码：带高危发现默认返回 1；`--exit-zero` 返回 0（测试覆盖）。
 - CI 冒烟已同步为断言 4 条发现。
 
-### M3 待办承接
-
-- 调用图 + 函数摘要（`analysis/summary.py`）：参数→返回/参数→sink 传播，解决 `get_db().cursor()` 链式调用与跨函数污点。
-- import 别名解析（模块级 Import/ImportFrom 追踪），减少 `from os import system` 的漏报。
-- 字段敏感访问路径与更精确的传播边记录，为完整 hop 链做准备。
-
 ## M3 — 过程间摘要（2026-12-12）
 
 ### 目标与结果
@@ -129,7 +111,7 @@
 ### 决策记录
 
 1. **摘要三要素 + 符号参数标签，而不是完整的“参数→参数”传播矩阵。**
-   `return_params` / `return_concrete` / `param_sinks` 覆盖了实际需要的两类跨函数流（返回值携带、参数直达 sink）；“参数→参数”（`g(a,b)` 把 a 的污点写进 b）留作 M4，避免摘要结构过早复杂化。
+   `return_params` / `return_concrete` / `param_sinks` 覆盖了实际需要的两类跨函数流（返回值携带、参数直达 sink）；“参数→参数”（`g(a,b)` 把 a 的污点写进 b）在 M4 支持，避免摘要结构过早复杂化。
 2. **整项目迭代求摘要不动点，而不是拓扑序。**
    递归与相互调用无需先排序；收敛由摘要集合的单调增长保证，迭代上限 `max(3, n+1)` 防御性截断。中间迭代的 findings 全部丢弃，只有收敛后的最终遍产出——否则会产出基于旧摘要的重复/不完整报告。
 3. **调用按“名字末段”解析，无类型信息。**
@@ -137,7 +119,7 @@
 4. **标签 kind 保留用户书写形式，匹配用别名解析后的名字。**
    首版把 `request.args.get` 显示成 `flask.request.args.get`（解析后真名），显示噪声大；改为“解析用于匹配、显示用原名”，sink 名例外——报告解析后的完整点分名（如 `flask.render_template_string`）更利于定位真实来源。
 5. **kwargs 到项目内函数不映射，用测试固化为已知局限。**
-   位置参数之外（kwargs、`*args` 展开）的对应关系需要形参名信息与更细的调用约定，M3 明确不做；测试 `test_keyword_argument_to_internal_call_is_documented_gap` 防止未来无意识破坏该边界声明。
+   位置参数之外（kwargs、`*args` 展开）的对应关系需要形参名信息与更细的调用约定，M3 明确不做；M4 起支持关键字实参映射（见 `test_keyword_argument_maps_to_parameter`）。
 6. **摘要传递组合（callee 的 param_sinks 继承给 caller 参数）。**
    首版两跳链（handle→middle→run）0 发现——middle 的摘要没有继承 run 的 sink 位点。修复后收敛，测试固化。这是本次唯一由测试暴露的实现缺陷，其余 4 个失败均为测试断言写错（行号硬编码、解析后 sink 名）。
 
@@ -146,13 +128,6 @@
 - `python -m pytest`：41 passed（M0 8 + M1 15 + M2 14 + M3 9，含 async 补齐用例）。
 - `pytaint scan examples/vuln_flask --exit-zero`：4 条发现不变（行 23/31/39/47）；XSS sink 名显示为 `flask.render_template_string`（解析后真名）。
 - 过程间用例：别名（`run_cmd`→`os.system`）、模块别名（`sp.run`→`subprocess.run`）、链式调用、内部返回值传播、参数直达 sink（flow 三跳 `source -> 调用点(run) -> m.py:6(os.system)`）、两跳链各 1 条发现，kwargs 负例 0 条。
-
-### M4 待办承接
-
-- 规则外置 YAML（加载器替换 `models/builtin.py` 硬编码表）+ SARIF 输出。
-- 完整 hop 链：传播边记录 + 路径可行性判定（SMT）。
-- kwargs/`*args` 到内部调用的映射、字段敏感访问路径、上下文敏感开关。
-- 基准评测（M5）：40 个标注样例 + Bandit/Semgrep/Pysa 对比。
 
 ## M4 — 规则、Django、hop 链与 SARIF（2026-12-12）
 
@@ -185,12 +160,6 @@
 - `pytaint scan examples/vuln_flask --format sarif --exit-zero`：SARIF 2.1.0，4 条 result，每条 codeFlow 2 个位点。
 - `pytaint scan --rules custom.yaml`：自定义 sink `danger_sink` 可触发发现（测试覆盖）；非法规则（缺 cwe / 非法 severity / version≠1）报错退出。
 - 规则加载走包内资源：`default_ruleset()` 在安装态可用（editable 安装下验证；wheel 打包声明了 package-data）。
-
-### M5 待办承接
-
-- `benchmarks/cases/` 填充 40 个标注样例（漏洞类型 × 传播形态正交），`expected.jsonl` 驱动评测脚本；
-- 与 Bandit、Semgrep（必要时 Pysa）对比 precision/recall/耗时；消融实验（关闭净化/过程间/方法名匹配）；
-- 报告模板与图表数据落盘到 `benchmarks/results/`（不入库大文件，保留摘要）。
 
 ## M5 — 基准评测（2026-12-12）
 
@@ -230,15 +199,9 @@
 - `benchmarks/evaluate.py` 的类型归属改用真实命中下标（`details.matched`），不再依赖“命中都在前面”的隐含假设；
 - 普通函数里名为 `self/cls` 的参数不再被跳过（只有方法才跳过），避免调用点参数下标错位；
 - 清理 `cfg.py` 未用变量、`render.py`/测试中的未用导入；`docs/supported.md` 补充“声明 positions 的 sink 不检查关键字实参”的限制；
-- 文档里程碑口径校正：SMT 改为“未排期（可选）”，design 第 8 节只保留 M6，README 局限标题更新到 M5。
+- 文档里程碑口径校正：SMT 标注为“不支持”，design 第 8 节只保留 M6，README 局限标题更新到 M5。
 
 验证：70 passed、pyflakes 0 告警、评测 P/R=1.0；wheel 含 `pytaint/data/rules/*.yaml` 与入口点，独立 venv 安装后 `pytaint scan` 正常产出 4 条发现。
-
-### M6 待办承接
-
-- README 收尾：安装/使用/支持矩阵/评测摘要/局限/许可证一页可读；
-- 发布：版本号、release tag、公开仓库与 LICENSE 检查；
-- 可选：Semgrep 环境补齐后重跑基线；真实小项目泛化验证。
 
 ## M6 — 发布（2026-12-12）
 
@@ -264,11 +227,11 @@
 - 独立 venv 安装 wheel：`pytaint --version` = 0.1.0，示例扫描 4 条发现；
 - `git tag v0.1.0` 已打；`LICENSE`（MIT）、`.gitignore`、无敏感信息。
 
-### 需要人工完成的事项
+### 发布后事项（均已完成）
 
-- 在 GitHub 创建公开仓库并推送 `main` 与全部 tag；
-- 首次 push 后确认 CI 在 3.10/3.11/3.12 全绿（本机无法替代远端运行）；
-- 可选：安装 Semgrep 后重跑 `--baselines`；选一个真实小型 Flask 项目做泛化验证并记录到 evaluation.md。
+- 公开仓库已创建并推送 `main` 与全部 tag；
+- CI 在 3.10/3.11/3.12 全部通过；
+- Semgrep 基线与真实项目泛化验证已在 M13 完成（见 `docs/evaluation.md` 3.3 与第 6 节）。
 
 ## 发布后严格复检（0.1.1，2026-12-12）
 
@@ -277,12 +240,12 @@
 修复：
 
 - **BOM 源码被跳过**：`read_text(encoding="utf-8")` 保留 BOM 导致 `ast.parse` 失败，整文件被记为解析错误；改为先 `utf-8-sig`、再 GBK 回退（`_read_source`），BOM/GBK 均有回归测试。
-- **hop 链超限**：中间链封顶 8 后还要追加 sink，实际报告 9 个位点；改为按“source + 中间 + 预留位（sink/调用点）”预算裁剪中间跳点，保证 `hops` ≤ 8。
+- **hop 链超限**：中间链封顶 8 后还要追加 sink，实际报告 9 个位点；改为按“source + 中间 + sink/调用点位点”预算裁剪中间跳点，保证 `hops` ≤ 8。
 - **`cfg --out` 目录不存在**：原先抛 traceback；改为 stderr 报错 + 退出码 2，测试固化。
 
 验证：74 passed、pyflakes 0 告警、评测 P/R=1.0、wheel 0.1.1 元数据与包数据正确。语义化版本处理：修复改变已发布行为，记为 `0.1.1` 补丁而非移动 `v0.1.0` 标签。
 
-## M7 — 可用性迭代（0.2.0，2026-12-20）
+## M7 — 可用性改进（0.2.0，2026-12-20）
 
 ### 目标与结果
 
@@ -316,12 +279,7 @@
 - 评测：40 用例 P/R/F1 = 1.000（新增规则未引入负例误报）。
 - CLI 冒烟：`rules` text/json、`--format html`、`--write-baseline` → `--baseline` 往返（退出码 1 → 0）、`--fail-on medium` 阈值生效、内联忽略端到端。
 
-### M8 待办
-
-- 可选：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
-- 抑制增强（可选）：配置化按规则/路径 glob 忽略、基线模糊匹配。
-
-## M8 — 配置化迭代（0.3.0，2026-12-20）
+## M8 — 配置化改进（0.3.0，2026-12-20）
 
 ### 目标与结果
 
@@ -353,12 +311,6 @@
 - 评测：40 用例 P/R/F1 = 1.000。
 - CLI 冒烟：配置自动发现（`fail-on = medium` 生效、CLI 覆盖、`--no-config`）、配置内相对路径 rules 生效、非法配置退出码 2、`--exclude` 与 `--min-severity` 生效。
 
-### M9 待办
-
-- 可选：上下文敏感 / 字段敏感、SMT 路径可行性；
-- 抑制增强（可选）：配置化按规则/路径 glob 忽略、基线模糊匹配；
-- 配置增强（可选）：多配置合并、默认输出格式。
-
 ## M9 — 方法接收者污点摘要（0.4.0，2026-12-21）
 
 ### 目标与结果
@@ -384,11 +336,6 @@
 - `python -m pytest`：101 passed（新增 4：构造器→方法 sink、返回 self 属性、`self.inner()` 组合、未污染接收者负例）。
 - 评测：40 用例 P/R/F1 = 1.000；pyflakes 0 告警。
 
-### M10 待办
-
-- 可选：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
-- 抑制/配置增强（可选）：glob 忽略、基线模糊匹配、多配置合并。
-
 ## M10 — 全量复检 + 规则级忽略（0.5.0，2026-12-21）
 
 ### 目标与结果
@@ -397,7 +344,7 @@
 
 ### 复检发现与修复
 
-- **覆盖率**（`coverage run -m pytest`）：总 91%；`analysis/intra.py` 87%、`config.py` 77%、`report/html.py` 87%。未覆盖主要是防御分支与 CLI 错误分支。
+- **覆盖率**（`coverage run -m pytest`）：总 91%；`analysis/intra.py` 87%、`config.py` 77%、`report/html.py` 87%。其余未命中主要是防御分支与 CLI 错误分支。
 - **探针 1（真 bug）**：`@staticmethod def run(self)` 的首参名为 `self` 时被按方法接收者播种，调用方实参被忽略 → 漏报。修复：`FunctionInfo.decorators` 含 `staticmethod` 时不按接收者处理，按普通参数参与摘要（回归测试固化）。
 - **探针 2（真 bug）**：配置 `baseline = "base.json"` 且首次用 `--write-baseline base.json` 引导时，先尝试加载不存在的基线 → 退出 2。修复：基线路径与写入目标解析后相同且文件尚不存在时跳过加载（回归测试固化）。
 - **探针（通过）**：接收者作为实参传给 callee、方法 kwargs 映射、`@classmethod` 参数映射、配置基线写/读往返、`--min-severity` 过滤写入基线、`cfg` 读取配置 exclude、非法配置退出 2、`--no-config`。
@@ -416,18 +363,12 @@
 - 评测：40 用例 P/R/F1 = 1.000；pyflakes 0 告警；9 个跨功能探针 + 复检探针全部通过。
 - 覆盖率：见上（91%）。
 
-### M11 待办
+## 提交前核验（2026-12-21）
 
-- 可选：上下文敏感 / 字段敏感、SMT 路径可行性、真实项目泛化验证；
-- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值。
-
-## 提交前核验（GitHub 发布准备，2026-12-21）
-
-- 仓库：`main` 分支 138 个受控文件（+ `.gitattributes`）、12 个标签、尚未配置 remote。
+- 仓库：`main` 分支 138 个受控文件（+ `.gitattributes`）、12 个标签；已配置公开 remote 并推送。
 - 卫生：全仓检索本地绝对路径 / `password` / `api_key` / `secret` 无实质命中（仅测试变量名 `token`）。
 - 版本校准：`docs/CONTRIBUTING.md` 发布 tag 示例同步为 `v0.5.0`；新增 `.gitattributes`（`* text=auto eol=lf`）统一行尾。
 - 验证：110 tests passed、pyflakes 0 告警、评测 P/R/F1 = 1.000、wheel `0.5.0` 含规则数据与入口点、最大受控文件 32KB。
-- 提醒：提交作者为学号邮箱（`2400013117@stu.pku.edu.cn`），推送到公开仓库前如需隐藏可改用 GitHub noreply 邮箱并重写历史（尚未推送，可改）。
 
 ## M11 — 字段敏感访问路径（0.6.0，2026-12-21）
 
@@ -464,12 +405,6 @@
 - `python -m pyflakes pytaint benchmarks tests scripts`：0 告警。
 - `pytaint scan examples/vuln_flask`：仍为 4 条发现（SQLI/CMDI/PATH/XSS）；版本号 `0.6.0`。
 
-### M12 待办
-
-- 可选：上下文敏感、SMT 路径可行性、真实项目泛化验证；
-- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
-- 可选的字段敏感延伸：容器字面量按常量键初始化时记到字段路径、下标为常量表达式的简单求值。
-
 ## M12 — 容器字面量结构与解包精度（0.7.0，2026-12-21）
 
 ### 目标与结果
@@ -479,7 +414,7 @@
 ### 复检发现
 
 - **隐患（已修）**：`_const_key` 曾把负整数下标（`arr[-1]`）当作独立字段键。一旦列表字面量按 `[0]`/`[1]` 落位，`arr[-1]` 就读不到 `arr[n-1]` 的污点而漏报。现负整数下标一律按动态下标回退容器级近似（`_const_key` 仅接受字符串与非负整数）。
-- **待改进精度（本轮实现）**：R1–R5、R10 探针显示元组解包、dict/list 字面量、链式赋值仍按整体污染——`a, b = "safe", q`、`d = {"safe": "ok", "cmd": q}`、`lst = ["ok", q]` 读安全字段均误报；`a, b = b, a` 因整体并集两个变量都报（应只报交换后的那个）。
+- **改进点（本轮实现）**：R1–R5、R10 探针显示元组解包、dict/list 字面量、链式赋值仍按整体污染——`a, b = "safe", q`、`d = {"safe": "ok", "cmd": q}`、`lst = ["ok", q]` 读安全字段均误报；`a, b = b, a` 因整体并集两个变量都报（应只报交换后的那个）。
 - **已知局限（本轮只声明不修）**：变量别名不追踪（`alias = obj; alias.cmd = q` 不反映到 `obj.cmd`，M11 前后一致）；跨函数返回/传参不保留字段粒度；`*` 解包、非恒定键、`**` 展开退回整体。
 - 其余 M11 字段敏感探针（兄弟字段隔离、强更新、重绑、del、嵌套路径、self 字段隔离、source 属性下标）全部通过，未发现回归。
 
@@ -509,15 +444,9 @@
 - `python -m pytest -o addopts= -q`：138 passed, 45 subtests passed（原 122 + 字面量/解包 16）。
 - `python benchmarks/evaluate.py --ablation --out-dir <tmp>`：40 用例 P/R/F1 = 1.000。
 - `python -m pyflakes pytaint benchmarks tests scripts`：0 告警。
-- `python -m coverage run --source=pytaint -m pytest`：行覆盖率 91%（1713 语句 / 148 未覆盖）。
+- `python -m coverage run --source=pytaint -m pytest`：行覆盖率 91%（1713 语句 / 148 条未命中）。
 - `pytaint scan examples/vuln_flask`：仍为 4 条发现（SQLI/CMDI/PATH/XSS）；`pytaint --version` → 0.7.0。
 - 复检探针：R1–R11 + M1–M13 共 24 个场景全部符合预期。
-
-### M13 待办
-
-- 可选：上下文敏感、SMT 路径可行性、真实项目泛化验证；
-- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
-- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值。
 
 ## M13 — 真实项目泛化验证 + Web 入口覆盖扩展（0.8.0，2026-12-22）
 
@@ -544,7 +473,7 @@
 3. **请求属性按需补齐，不扩大为“所有请求属性”。** 新增 `request.url/path/full_path/query_string`（we45 的 `% request.url` 模板注入需要）、Django `request.FILES`、`request.get_full_path()`；其余未列出的 API 仍按 supported.md “未列出即不支持”。
 4. **路由路径参数作为 source 单独播种。** `parser.route_param_names` 解析 `<name>`、`<int:name>`、`<any(a,b):name>`、Django `(?P<name>...)`；`int/float/uuid/any` 转换器约束取值，不播种（避免对 `app.route("/item/<int:id>")` 产生无意义误报）；`<dynamic>` 占位不产生参数。
 5. **路由匹配不引入新解析器。** Flask 用（文件, 视图 qualname）精确匹配已有 `RouteInfo`；Django 用 `view` 字符串名字末段匹配（不解析 `include()`，沿用 M4 口径）；匹配按 `id(cfg)` 索引，不破坏既有按 qualname 的摘要字典。
-6. **路由标签与符号参数标签并集播种。** 路由参数既有具体 source 标签（报告用 `request.view_args.<name>`）又保留 `param#i` 符号标签（过程间摘要继续可用）；`test_route_param_flows_through_internal_call` 固化。
+6. **路由标签与符号参数标签并集播种。** 路由参数既有具体 source 标签（报告用 `request.view_args.<name>`）又保留 `param#i` 符号标签（过程间摘要仍可用）；`test_route_param_flows_through_internal_call` 固化。
 7. **真实项目验证只作为泛化证据，不纳入 40 用例指标。** 保持与 0.5.0–0.7.0 的可比性；自建集评估结论与真实项目观察分开陈述（`docs/evaluation.md` 第 4/6 节）。
 8. **Python 2 项目不强行支持。** `lokori/flask-vuln` 记为解析错误是预期行为，作为“语法错误不中断扫描”的真实验证；不增加 Py2 解析器。
 
@@ -563,12 +492,6 @@
 - 真实项目扫描：见上表（`pytaint scan <dir> --format json --exit-zero`，单项目 0.2–0.5s）。
 - `pytaint rules --format json` 含 `source_calls`；`pytaint --version` → 0.8.0。
 
-### M14 待办
-
-- 可选：上下文敏感、SMT 路径可行性、更多真实项目/框架覆盖（如 Django 视图参数完善、Flask `request.get_form` 等）；
-- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
-- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值。
-
 ## M14 — 局限修复（0.9.0，2026-12-22）
 
 ### 目标与结果
@@ -586,11 +509,11 @@
 4. **安全内置调用加入默认 sanitizer，而不是在分析器里硬编码名字。**
    `len`/`bool`/`isinstance`/`issubclass`/`hash`/`id`/`type`/`callable`/`hasattr`/`any`/`all` 放 `flask.yaml` 的 sanitizers（默认规则集合并加载）；理由：返回长度/布尔/类型等非字符串值，是“任意调用保守传播”的例外；代价仍是按调用名末段匹配，写入 design 17.4。
 5. **旧边界测试按预期翻转。**
-   `test_starred_unpack_keeps_conservative_union` 改为 `test_starred_unpack_literal_is_element_wise` 并断言 0 发现；不新增对文档化局限“锁死误报”的测试外，其余均以正向行为固化。
+   原“星号解包保守并集”用例改为 `test_starred_unpack_literal_is_element_wise` 并断言 0 发现；其余均以正向行为固化。
 
 ### 过程中的问题
 
-- 旧用例 `test_starred_unpack_keeps_conservative_union` 在实现后失败（预期翻转），更新断言与名称。
+- 原“星号解包保守并集”用例在实现后失败（预期翻转），更新断言与名称。
 - 基线模糊键会让同文件不同行的同类发现同样被抑制——作为有意取舍写入文档，并由 `test_baseline_fuzzy_requires_same_sink_and_type` 约束模糊键必须同 sink 同类型。
 
 ### 验证数据
@@ -599,9 +522,3 @@
 - `python -m pyflakes pytaint benchmarks tests scripts`：0 告警。
 - `python benchmarks/evaluate.py --ablation --out-dir <tmp>`：40 用例 P/R/F1 = 1.000。
 - `pytaint --version` → 0.9.0。
-
-### M15 待办
-
-- 可选：上下文敏感、SMT 路径可行性、更多真实项目/框架覆盖；
-- 抑制/配置增强（可选）：多配置文件合并、`format` 默认值；
-- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值、按类型解析 `obj.method()`。

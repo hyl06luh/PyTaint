@@ -1,7 +1,7 @@
 # PyTaint 项目报告
 
 > 题目：PyTaint —— 面向 Python Web（Flask / Django）的静态污点分析器
-> 版本：0.9.1（2026-12-22）
+> 版本：0.9.2（2026-12-22）
 > 仓库：<https://github.com/hyl06luh/PyTaint>
 
 ## 1. 问题与目标
@@ -39,9 +39,9 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 - **容器字面量与解包（M12）**：常量键 dict / 无 `*` 的 list、tuple 按字段路径落位；等长解包先求值右侧再逐元素写入（`a, b = b, a` 正确）；`*` 解包与非恒定键退回整体。
 - **Web 入口覆盖（M13）**：`request.get_json()/get_data()` 等 `match: call` source；`request.url/path/full_path/query_string` 等属性；Flask/Django 路由路径参数（非 `int/float/uuid/any` 转换器）以 `request.view_args.<name>` 播种。
 
-## 3. 实现要点与迭代过程
+## 3. 实现要点与版本记录
 
-项目按里程碑迭代，每个里程碑都有 CHANGELOG、devlog 决策记录与测试数据（详见 `docs/devlog.md`）：
+项目按里程碑推进，每个里程碑都有 CHANGELOG、devlog 决策记录与测试数据（详见 `docs/devlog.md`）：
 
 | 里程碑 | 版本 | 内容 |
 | --- | --- | --- |

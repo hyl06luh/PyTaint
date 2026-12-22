@@ -2,8 +2,8 @@ from __future__ import annotations
 
 """AST 索引层。
 
-M0 只做语法级索引：收集模块、函数、类与 Flask 风格路由。
-M1 将在此基础上为每个函数构建 CFG。
+M0 做语法级索引：收集模块、函数、类与 Flask 风格路由。
+CFG 构建（`frontend/cfg.py`）在此索引之上进行。
 """
 
 import ast
