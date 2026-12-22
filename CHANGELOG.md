@@ -4,6 +4,15 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.8.2] - 2026-12-22
+
+文档措辞调整。
+
+### Changed
+
+- 移除 README 的项目背景说明；文档统一改为中性技术措辞。
+- `docs/report.md` 标题改为“PyTaint 项目报告”。
+
 ## [0.8.1] - 2026-12-22
 
 文档与交付调整。
@@ -24,7 +33,7 @@
 - 路由路径参数作为 source：`parser.route_param_names` 解析 `<name>`/`<int:name>`/`<any(a,b):name>`/`(?P<name>...)`；Flask 按（文件, 视图 qualname）、Django 按视图名字末段匹配；`int`/`float`/`uuid`/`any` 转换器不播种；标签 `request.view_args.<name>`。
 - 真实项目泛化验证（`docs/evaluation.md` 第 6 节）：`we45/Vulnerable-Flask-App` 2 条（SQLI+XSS）、`fportantier/vulpy bad/` 7 条 SQLI、`vulpy good/` 0 误报、`jasonhinds13/hackable` 2 条 SQLI；`lokori/flask-vuln`（Python 2）记为解析错误。
 - Semgrep 基线（1.190.0）纳入 `benchmarks/evaluate.py --baselines`：case 级 9 TP / 2 FP / 19 FN（P=0.818，R=0.321），结果见 `docs/evaluation.md` 3.3 与 `benchmarks/results/`。
-- 课程实践报告 `docs/report.md`（背景、方法、评测与局限汇总）。
+- 项目报告 `docs/report.md`（背景、方法、评测与局限汇总）。
 - 测试新增 9 个（入口覆盖 7、规则加载 2），合计 147 个（另 45 个 subtests）全部通过。
 
 ### Changed

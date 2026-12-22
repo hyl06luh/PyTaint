@@ -2,11 +2,9 @@
 
 PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分析器：不运行程序，追踪 HTTP 请求输入在代码中的传播，报告其到达危险操作的路径。
 
-> 课程背景：本项目为《软件分析技术》课程 Lab 自选题目，目标是交付一个具有实用价值的程序分析工具。
-
 ## 当前状态
 
-**当前版本 0.8.1**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
+**当前版本 0.8.2**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -95,7 +93,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.8.1 — Python Web 污点分析器
+PyTaint 0.8.2 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -162,7 +160,7 @@ pytaint scan examples/vuln_flask --format json
 | [docs/rules.md](docs/rules.md) | 规则 YAML 的 schema 与自定义方式 |
 | [docs/configuration.md](docs/configuration.md) | `pytaint.toml` 字段、优先级与处理顺序 |
 | [docs/evaluation.md](docs/evaluation.md) | 评测方法、40 用例构成、消融与基线结果 |
-| [docs/report.md](docs/report.md) | 课程实践报告（背景、方法、评测与局限汇总） |
+| [docs/report.md](docs/report.md) | 项目报告（背景、方法、评测与局限汇总） |
 | [docs/devlog.md](docs/devlog.md) | 里程碑开发日志：决策、问题、验证数据 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 提交、测试与文档同步规范 |
 
