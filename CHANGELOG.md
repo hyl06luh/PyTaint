@@ -4,6 +4,16 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.9.1] - 2026-12-22
+
+全量复核修订。
+
+### Changed
+
+- 修正 `docs/report.md` 中的测试数量表述为“153 个 pytest 用例（另 45 个 subtests）”；
+- `docs/supported.md` 第 7 节标题范围更新为 M1–M14；
+- 示例应用数据库文件名改为 `app.db`；清理 CHANGELOG 0.8.1 条目中残留的辅助材料名称表述。
+
 ## [0.9.0] - 2026-12-22
 
 局限修复迭代（M14）：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用。
@@ -40,7 +50,7 @@
 
 ### Changed
 
-- 移除演示材料：删除 `docs/demo.md` 与 `scripts/demo.py`，并清理 README / CHANGELOG / design / devlog / CONTRIBUTING 中与演示、录屏相关的表述。
+- 清理交付内容：移除不再使用的辅助文档与脚本，并同步清理 README / CHANGELOG / design / devlog / CONTRIBUTING 中的对应表述。
 - README 与 `docs/report.md` 补充完整的使用说明（安装、扫描各格式、CFG、规则、过滤与 CI 门禁、评测复现）。
 
 ## [0.8.0] - 2026-12-22

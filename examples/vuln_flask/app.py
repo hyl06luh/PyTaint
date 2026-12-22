@@ -12,7 +12,7 @@ app = Flask(__name__)
 
 
 def get_db():
-    return sqlite3.connect("demo.db")
+    return sqlite3.connect("app.db")
 
 
 @app.route("/search")

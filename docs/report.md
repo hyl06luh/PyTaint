@@ -1,7 +1,7 @@
 # PyTaint 项目报告
 
 > 题目：PyTaint —— 面向 Python Web（Flask / Django）的静态污点分析器
-> 版本：0.9.0（2026-12-22）
+> 版本：0.9.1（2026-12-22）
 > 仓库：<https://github.com/hyl06luh/PyTaint>
 
 ## 1. 问题与目标
@@ -54,7 +54,7 @@ Web 应用中的 SQL 注入、命令注入、路径穿越、模板注入等漏�
 | M13 | 0.8.0 | 真实项目泛化验证 + Web 入口覆盖扩展（call source、请求属性、路由参数） |
 | M14 | 0.9.0 | 局限修复：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用 |
 
-工程化：138→153 个 pytest 用例（另 45 个 subtests）、`pyflakes` 0 告警、GitHub Actions（Python 3.10/3.11/3.12 测试 + 示例冒烟 + SARIF 校验 + 评测门禁）、MIT LICENSE、公开仓库与 `v0.1.0`–`v0.9.0` release tags。
+工程化：153 个 pytest 用例（另 45 个 subtests）、`pyflakes` 0 告警、GitHub Actions（Python 3.10/3.11/3.12 测试 + 示例冒烟 + SARIF 校验 + 评测门禁）、MIT LICENSE、公开仓库与 `v0.1.0`–`v0.9.0` release tags。
 
 ## 4. 评测结果
 
