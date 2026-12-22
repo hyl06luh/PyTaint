@@ -266,11 +266,11 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 - `@staticmethod` 首参名为 `self/cls` 时不再按接收者建模（按普通位置参数，`FunctionInfo.decorators` 判定）；
 - 配置 `baseline` 指向尚不存在的文件且本次 `--write-baseline` 目标相同时，跳过加载、引导创建（避免首次写基线失败）。
 
-## 13. 规划中的工作（M14+）
+## 13. 规划中的工作（M15+）
 
 - 可选增量：上下文敏感、SMT 路径可行性、更多真实项目/框架泛化验证；
-- 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
-- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值。
+- 抑制/配置增强（可选）：多配置文件合并、`format` 默认值；
+- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值、按类型解析 `obj.method()`。
 
 ## 14. 已实现：字段敏感访问路径（M11）
 
@@ -334,3 +334,28 @@ analyze_project → filter_findings（内联忽略 → 基线） → 渲染（te
 ### 16.3 真实项目泛化验证
 
 在 4 个公开小型 Flask 靶场（及 1 个 Python 2 样本）上运行 `pytaint scan`，结果见 `docs/evaluation.md` 第 6 节：`vulpy/good`（修复版）0 误报、`vulpy/bad` 7 条 SQLI、`we45` 2 条（SQLI + 页面模板注入）、`hackable` 2 条 SQLI；Python 2 样本按预期记为解析错误。泛化验证暴露并修复的覆盖缺口：`request.get_json()` 方法调用 source、`request.url` 属性 source、路由路径参数 source。
+
+## 17. 已实现：局限修复（M14）
+
+### 17.1 同名调用作用域解析
+
+- `_resolve_internal_candidates(func, leaf, ctx)`：`self.method()` / `cls.method()` 优先当前类（`qualname` 前缀）内的方法；裸名 `f()` 优先同文件内的函数；无类内/同文件候选时退回按名字末段合并的全部候选；
+- 目的：同一项目里不同类有同名方法时，`self.helper()` 不再错误继承其它类同名方法的 sink；
+- 边界：接收者为普通变量（`obj.method()`）时无类型信息，仍按名字末段合并全部候选（已写入 `docs/supported.md` 第 7 节）。
+
+### 17.2 星号解包逐元素落位
+
+- `_assign_expression` 处理目标恰有一个 `*`、右侧为不含 `*` 的字面量序列且长度足够的情形：右侧先全部求值，再按前缀位置 / 星号目标（剩余元素并集）/ 后缀位置落位（如 `first, *rest = ("ok", q)`、`*head, last = (q, "ok")`）；
+- 含 `*` 的右侧字面量、非等长解包、对变量右侧的星号解包仍退回整体赋值（保守）。
+
+### 17.3 基线模糊匹配
+
+- `baseline_fuzzy_key` = `文件|类型|sink|source_kind`（忽略行号）；`load_baseline` 同时记录精确键与模糊键；`filter_findings` 精确键未命中时按模糊键匹配；
+- 目的：`--write-baseline` 生成基线后，源文件插入空行导致行号漂移时条目不再全部失效；
+- 代价：同一文件里同类型、同 sink、同 source_kind 的其它行发现也会被一条基线条目抑制（已在 supported.md 声明）。
+
+### 17.4 安全内置调用不传播污点
+
+- 默认 sanitizer 新增 `len`、`bool`、`isinstance`、`issubclass`、`hash`、`id`、`type`、`callable`、`hasattr`、`any`、`all`；
+- 理由：这些调用返回长度/布尔/类型等非字符串结果，不受输入内容直接控制，作为“任意调用返回值保守携带实参污点”的例外；
+- 边界：仍按调用名末段匹配（用户自定义同名函数会被同样视作不传播，属已知方法名匹配风险）。

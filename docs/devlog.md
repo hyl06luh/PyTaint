@@ -568,3 +568,40 @@
 - 可选：上下文敏感、SMT 路径可行性、更多真实项目/框架覆盖（如 Django 视图参数完善、Flask `request.get_form` 等）；
 - 抑制/配置增强（可选）：基线模糊匹配、多配置文件合并、`format` 默认值；
 - 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值。
+
+## M14 — 局限修复（0.9.0，2026-12-22）
+
+### 目标与结果
+
+针对 `docs/supported.md` 第 7 节列出的四项已知局限做修复：同名调用共享摘要、星号解包退回整体、基线行号漂移失效、安全内置调用仍传播污点。结果：153 个测试（另 45 个 subtests）全部通过；40 用例评测 P/R/F1 = 1.000；pyflakes 0 告警。
+
+### 决策记录
+
+1. **同名调用按作用域收窄候选，且不改调用索引结构。**
+   `_resolve_internal_candidates` 在原有 `leaf -> [FunctionCFG]` 索引上过滤：`self/cls.method()` 优先当前类（qualname 前缀）；裸名 `f()` 优先同文件；过滤为空则退回全部同名候选。这样不引入类型推断，拦截类内同名方法误继承 sink 的典型误报；`obj.method()`（普通变量接收者）仍保守合并。
+2. **星号解包只在“目标恰一个 `*` + 右侧无 `*` 字面量序列 + 长度足够”时逐元素。**
+   前缀按位置、后缀按位置、星号目标取剩余元素并集；先整体求值再落位，保持赋值语义。含 `*` 的右侧、非等长、变量右侧星号解包仍整体赋值（保守）。
+3. **基线精确键与模糊键并存，不改变 `baseline_key` 格式。**
+   `load_baseline` 同时收集 `文件|行|类型|sink|source_kind` 与 `文件|类型|sink|source_kind` 两类键；`filter_findings` 精确键未命中时用模糊键。保留既有 `baseline_key` 稳定性测试；副作用（同文件同类型同 sink 同 source 其它行也会被抑制）写入 supported.md。
+4. **安全内置调用加入默认 sanitizer，而不是在分析器里硬编码名字。**
+   `len`/`bool`/`isinstance`/`issubclass`/`hash`/`id`/`type`/`callable`/`hasattr`/`any`/`all` 放 `flask.yaml` 的 sanitizers（默认规则集合并加载）；理由：返回长度/布尔/类型等非字符串值，是“任意调用保守传播”的例外；代价仍是按调用名末段匹配，写入 design 17.4。
+5. **旧边界测试按预期翻转。**
+   `test_starred_unpack_keeps_conservative_union` 改为 `test_starred_unpack_literal_is_element_wise` 并断言 0 发现；不新增对文档化局限“锁死误报”的测试外，其余均以正向行为固化。
+
+### 过程中的问题
+
+- 旧用例 `test_starred_unpack_keeps_conservative_union` 在实现后失败（预期翻转），更新断言与名称。
+- 基线模糊键会让同文件不同行的同类发现同样被抑制——作为有意取舍写入文档，并由 `test_baseline_fuzzy_requires_same_sink_and_type` 约束模糊键必须同 sink 同类型。
+
+### 验证数据
+
+- `python -m pytest -o addopts= -q`：153 passed, 45 subtests passed（原 147 + 新增 6：作用域 1、星号解包 3、基线 2）。
+- `python -m pyflakes pytaint benchmarks tests scripts`：0 告警。
+- `python benchmarks/evaluate.py --ablation --out-dir <tmp>`：40 用例 P/R/F1 = 1.000。
+- `pytaint --version` → 0.9.0。
+
+### M15 待办
+
+- 可选：上下文敏感、SMT 路径可行性、更多真实项目/框架覆盖；
+- 抑制/配置增强（可选）：多配置文件合并、`format` 默认值；
+- 字段敏感延伸（可选）：跨函数返回/传参字段粒度、变量别名追踪、常量表达式下标求值、按类型解析 `obj.method()`。

@@ -4,7 +4,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 
 ## 当前状态
 
-**当前版本 0.8.2**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
+**当前版本 0.9.0**：`pytaint scan` 支持 text / json / sarif / html 输出、内联忽略与基线抑制、规则级忽略（类型 × 路径）、`--fail-on` 门禁、`--min-severity` 过滤、`pytaint.toml` 项目配置与 `--exclude` 路径排除、YAML 规则与 `pytaint rules` 查看；过程间摘要覆盖参数、返回值与方法接收者（`self`）；字段敏感访问路径区分属性与常量下标，容器字面量与解包赋值按字段/元素粒度落位；Web 入口覆盖 `request.get_json()/get_data()`、`request.url/path/full_path/query_string` 与 Flask/Django 路由路径参数；同名调用作用域解析、星号解包逐元素、基线模糊匹配与安全内置调用不传播（M14）；示例项目检出 4 条路径；40 用例评测 P/R/F1 = 1.000；真实靶场泛化验证见 `docs/evaluation.md` 第 6 节。
 
 | 里程碑 | 内容 | 状态 |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ PyTaint 是一个面向 Python Web 应用（Flask / Django）的静态污点分�
 | M11 | 字段敏感访问路径（属性 / 常量下标） | 已完成 |
 | M12 | 容器字面量结构与解包赋值精度 | 已完成 |
 | M13 | Web 入口覆盖扩展（请求方法/请求属性/路由参数）+ 真实项目泛化验证 | 已完成 |
+| M14 | 同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用 | 已完成 |
 
 ## 安装
 
@@ -93,7 +94,7 @@ python benchmarks/evaluate.py --ablation --baselines
 输出示例：
 
 ```text
-PyTaint 0.8.2 — Python Web 污点分析器
+PyTaint 0.9.0 — Python Web 污点分析器
 扫描路径: examples/vuln_flask
 Python 文件: 1（解析失败 0）
 函数: 6
@@ -166,17 +167,17 @@ pytaint scan examples/vuln_flask --format json
 
 文档与代码同步是本项目的硬性要求：能力边界变化必须更新 `supported.md`，里程碑收尾必须写 devlog，规则见 `CONTRIBUTING.md` 第 3 节。
 
-## 局限（M13）
+## 局限（M14）
 
-- 过程间为上下文不敏感摘要（0-CFA 风格）；调用按名字末段解析，同名方法共享摘要。
-- 任意（非项目内）调用的返回值保守携带实参污点（如 `len(x)`）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
+- 过程间为上下文不敏感摘要（0-CFA 风格）；调用默认按名字末段解析：`self/cls.method()` 优先当前类、裸名调用优先同文件，其它同名候选仍共享摘要。
+- 任意（非项目内）调用的返回值仍保守携带实参污点（`len`/`bool`/`isinstance` 等安全内置调用除外）；`.execute`/`.open` 按方法名匹配，同名方法可能误报。
 - 属性与常量下标按访问路径区分（字段敏感）；动态下标（`x[i]`，含负下标）、非恒定键或 `**` 展开退回容器级近似（合并到基础变量）；无路径可行性判定（SMT）。
-- 常量键容器字面量与等长解包按字段/元素粒度落位（右侧先求值再写目标）；含 `*` 的解包或字面量退回整体赋值；变量别名不追踪（`alias = obj; alias.cmd = 污点` 不反映到 `obj.cmd`）；跨函数返回与传参不保留字段粒度。
+- 常量键容器字面量与等长解包按字段/元素粒度落位（右侧先求值再写目标）；含 `*` 的解包按前缀/剩余并集/后缀逐元素落位（M14），含 `*` 的字面量或非等长解包仍退回整体赋值；变量别名不追踪（`alias = obj; alias.cmd = 污点` 不反映到 `obj.cmd`）；跨函数返回与传参不保留字段粒度。
 - 路由路径参数仅对 Flask 装饰器路由与 Django 字面量 `urlpatterns` 生效（Django 视图按名字末段匹配、不解析 `include()`）；`int`/`float`/`uuid`/`any` 转换器参数不播种。
 - 方法接收者按整体建模：接收者标签作用于全部 `self.attr` 读取，但方法内具体 source 只落在对应字段路径（不再连带污染兄弟字段）。
 - hop 链封顶 8 跳，多路径汇合时保留较长链（非所有路径的真实并集）。
 - Django 仅解析字面量 `urlpatterns`，`include()`/动态路由不解析。
-- 基线按 (文件, 行, 类型, sink, source_kind) 精确匹配，源文件行号变化会使条目失效。
+- 基线优先按 (文件, 行, 类型, sink, source_kind) 精确匹配，行号变化后退回忽略行号的模糊键 (文件, 类型, sink, source_kind) 匹配。
 - 内联忽略只作用于注释所在行与下一行；注释里的理由文本仅作记录，不参与匹配。
 - 规则级忽略按 (漏洞类型, finding 的文件路径 glob) 匹配，不按函数名或源码行。
 - CFG 层近似口径见 `docs/supported.md` 第 7 节。

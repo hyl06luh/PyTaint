@@ -76,3 +76,7 @@ pytaint rules --rules ./my-rules.yaml   # 合并自定义规则后的效果
 默认规则（随包 `flask.yaml` / `django.yaml`）已包含反序列化 sink
 （`pickle.loads/load`、`yaml.load/unsafe_load`、`marshal.loads`，DESER / CWE-502）
 与 Flask `request.data`。
+
+默认 sanitizer 还包含返回非字符串结果的内置调用（M14，视为不传播污点）：
+`len`、`bool`、`isinstance`、`issubclass`、`hash`、`id`、`type`、`callable`、
+`hasattr`、`any`、`all`（按调用名末段匹配）。

@@ -4,6 +4,27 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 每个里程碑合入时必须新增一个条目；未发布的变化放在 `Unreleased` 下。
 
+## [0.9.0] - 2026-12-22
+
+局限修复迭代（M14）：同名调用作用域解析、星号解包、基线模糊匹配、安全内置调用。
+
+### Added
+
+- 同名调用作用域解析：`self/cls.method()` 优先当前类（qualname 前缀）内的方法；裸名 `f()` 优先同文件内的函数；无类内/同文件候选时退回按名字末段合并（`_resolve_internal_candidates`）。
+- 星号解包逐元素落位：目标恰有一个 `*`、右侧为不含 `*` 的字面量序列且长度足够时，前缀/后缀按位置落位，星号目标取剩余元素并集（如 `first, *rest = ("ok", q)` 中 `first` 干净、`rest` 受污染）。
+- 基线模糊匹配：`load_baseline` 同时记录含行号精确键与忽略行号的模糊键（文件/类型/sink/source_kind）；`filter_findings` 精确键未命中时按模糊键匹配，行号变化不再使条目失效。
+- 安全内置调用不传播污点：默认 sanitizer 新增 `len`、`bool`、`isinstance`、`issubclass`、`hash`、`id`、`type`、`callable`、`hasattr`、`any`、`all`（返回长度/布尔/类型等非字符串结果）。
+- 测试新增 6 个（作用域解析 1、星号解包 3、基线模糊匹配 2；另默认规则断言补充），合计 153 个（另 45 个 subtests）全部通过。
+
+### Changed
+
+- `docs/supported.md`、`docs/design.md`（第 17 节）、README 局限清单同步 M14 口径；
+- 原“星号解包退回整体赋值”的测试翻转为逐元素断言。
+
+### Notes
+
+- 40 用例评测 P/R/F1 仍为 1.000；`pyflakes` 0 告警。
+
 ## [0.8.2] - 2026-12-22
 
 文档措辞调整。
